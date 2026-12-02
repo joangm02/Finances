@@ -12,9 +12,13 @@ cartera.
 
 ## Funcionalidades
 
-- **Cartera**: alta, edición y eliminación de activos (ticker, nombre, tipo, divisa, ISIN opcional).
-  - Modo **cantidad + precio medio** (rápido) o **compra a compra** (fecha, cantidad, precio y comisión).
-  - Compras y ventas posteriores, con coste medio ponderado y plusvalía realizada.
+- **Añadir en dos pasos**: escribe el código o el nombre (`VUAA`, `VWCE`, `Santander`, `bitcoin`…), elige el
+  resultado y pon solo **cantidad y precio medio**. Ves al momento lo invertido, el valor de hoy y la
+  rentabilidad. La fecha de compra es opcional.
+  - El buscador entiende los códigos de ETF y acciones europeas y te propone primero los que ya tienen
+    precio y los que cotizan en euros (Xetra, Ámsterdam, Milán, París, Madrid…).
+  - Si quieres más detalle, en la ficha del activo puedes registrar **compra a compra** (fecha, cantidad,
+    precio y comisión) y ventas, con coste medio ponderado y plusvalía realizada.
 - **Cotizaciones**: acciones, ETFs y tipos de cambio de Yahoo Finance, publicados cada ~30 min por una
   GitHub Action; cripto de CoinGecko en tiempo real. Con caché, reintentos y estados de carga y error.
 - **Divisas**: todo se muestra en **EUR**. Si un activo cotiza en otra divisa (p. ej. USD), el valor actual
@@ -54,17 +58,30 @@ GitHub Actions (cada ~30 min y en cada push)            GitHub Pages
 - **Datos de mercado** (`src/lib/market/`): `feed.ts` (precios publicados por la Action) y
   `coingecko.ts`, detrás de `index.ts`.
 
-### Añadir una acción o un ETF
+### Buscador y activación de precios
 
-Los precios de acciones y ETFs solo se publican para los símbolos de
-[`data/tickers.json`](data/tickers.json) (símbolos de [Yahoo Finance](https://finance.yahoo.com/lookup/),
-p. ej. `VWCE.DE`, `SAN.MC`, `AAPL`). Para añadir uno:
+El buscador combina tres fuentes, todas accesibles desde el navegador:
 
-1. Edita `data/tickers.json` en GitHub (la app tiene un botón que lleva directamente) y añade el símbolo.
-2. Guarda con "Commit changes". La Action se ejecuta sola y en 2–3 minutos la web tiene sus precios.
+- Los tickers que ya tienen precio publicado ([`data/tickers.json`](data/tickers.json), ~60 ETFs y
+  acciones populares).
+- [Twelve Data](https://twelvedata.com) (`symbol_search`, sin clave) para cualquier otro ETF o acción; su
+  bolsa (MIC) se traduce al sufijo de Yahoo: `XETR → .DE`, `XAMS → .AS`, `XMIL → .MI`, `XMAD → .MC`…
+- CoinGecko para criptomonedas.
+
+Si eliges un ETF o una acción que aún no tiene precio, la app te ofrece **Activar precios**: abre GitHub
+con un issue ya rellenado (`Activar precios: VWRA.L`). Al pulsar *Create*, el workflow
+[`add-ticker.yml`](.github/workflows/add-ticker.yml) añade el símbolo a `data/tickers.json`, vuelve a
+publicar la web y cierra el issue; en unos minutos tienes su precio e histórico. Solo se ejecuta para issues
+abiertos por el dueño del repositorio. Mientras tanto, el activo se valora a tu precio medio.
 
 La lista es pública (es un repositorio público), pero solo contiene tickers: nunca cantidades ni importes.
-Las cripto no hace falta añadirlas.
+Las cripto no hace falta activarlas.
+
+### Diseño
+
+Tema oscuro con acentos índigo-violeta, pensado primero para el móvil: barra inferior con botón central
+**+** para añadir, formularios como hoja inferior y tarjetas con avatar, peso y rentabilidad de cada
+posición. En escritorio, la misma app con barra superior y dos columnas.
 
 ### Caché, frecuencia y límites
 
@@ -80,20 +97,23 @@ Las cripto no hace falta añadirlas.
 ```
 data/tickers.json            Tickers de acciones/ETFs con precios publicados
 scripts/fetch-prices.mjs     Descarga de precios (la ejecuta la GitHub Action)
+scripts/add-tickers.mjs      Añade símbolos a la lista (issue "Activar precios: …")
 .github/workflows/deploy.yml Build + precios + publicación en GitHub Pages
+.github/workflows/add-ticker.yml  Activa precios desde un issue
 src/
   app/
     page.tsx                 Resumen (métricas, gráficas, filtros)
-    cartera/page.tsx         Lista de activos y alta
+    cartera/page.tsx         Lista de activos
     cartera/activo/page.tsx  Detalle de activo (?id=…) y movimientos
-  components/                UI (tablas, gráficas, formularios, diálogos)
+  components/                UI: AddAssetDialog (buscar → cantidad + precio medio), HeroCard,
+                             PositionsTable, gráficas, ui.tsx (Modal, Segmented, pills…)
   lib/
     config.ts                Ruta base y enlaces a GitHub
     types.ts                 Modelo de dominio
     db.ts, repo.ts           IndexedDB y operaciones CRUD
     schemas.ts               Validación (zod)
     portfolio.ts, history.ts Cálculos (con tests *.test.ts)
-    market/                  Feed de precios, CoinGecko, caché
+    market/                  Feed de precios, CoinGecko, buscador (Twelve Data), caché
     client/                  Llamadas a la API y hooks
 ```
 
@@ -130,7 +150,10 @@ Publicar en GitHub Pages → Run workflow**.
 ## Limitaciones conocidas
 
 - **Precios de acciones y ETFs cada ~30 min** (las ejecuciones programadas de GitHub pueden retrasarse),
-  y solo para los tickers de `data/tickers.json`. Las cripto van en tiempo real.
+  y solo para los tickers de `data/tickers.json` (se añaden con "Activar precios"). Las cripto van en
+  tiempo real.
+- Las posiciones **sin fecha** se dibujan en la gráfica de evolución como si las tuvieras desde el inicio
+  del rango elegido. Para una evolución exacta, añade la fecha de compra.
 - **Datos por dispositivo**: la cartera del móvil y la del ordenador son independientes, y se pierden si
   borras los datos del sitio en el navegador.
 - **Yahoo Finance no es una API oficial**: puede limitar peticiones o cambiar sin aviso.
