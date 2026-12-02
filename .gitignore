@@ -1,0 +1,38 @@
+# Dependencias
+node_modules/
+.pnp
+.pnp.*
+
+# Next.js / build
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# Variables de entorno: NUNCA subir claves reales (solo .env.example)
+.env
+.env.*
+!.env.example
+
+# Vercel
+.vercel
+
+# Datos personales exportados o copias locales de la cartera
+*.portfolio.json
+data/private/
+
+# Tests / cobertura
+coverage/
+
+# Logs y sistema
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.DS_Store
+*.pem
+
+# Editores
+.vscode/*
+!.vscode/extensions.json
+.idea/
