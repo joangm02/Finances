@@ -66,7 +66,7 @@ export function buildWealthSeries(input: WealthSeriesInput): WealthPoint[] {
     for (const a of perAsset) {
       while (a.next < a.txs.length && effectiveDate(a.txs[a.next]!) <= date) {
         const tx = a.txs[a.next++]!;
-        applyTransaction(a.state, tx, fxAt(a.asset.currency, tx.date));
+        applyTransaction(a.state, tx, tx.fxRate ?? fxAt(a.asset.currency, tx.date));
         a.lastTxPrice = tx.price;
       }
       if (a.state.quantity <= 0) continue;

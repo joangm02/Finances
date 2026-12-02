@@ -8,7 +8,8 @@ import { TransactionForm } from "@/components/TransactionForm";
 import { AssetAvatar } from "@/components/AssetAvatar";
 import { IconArrowLeft, IconChevronRight } from "@/components/icons";
 import { Badge, ChangePill, Modal, Notice, Segmented, Skeleton, Spinner } from "@/components/ui";
-import { usePortfolio } from "@/lib/client/hooks";
+import { useFxRate, usePortfolio } from "@/lib/client/hooks";
+import { AvgPriceField, fxHint, toAssetPrice } from "@/components/AvgPriceField";
 import { RANGES, rangeStart, today, type RangeKey } from "@/lib/dates";
 import { money, pct, price, qty, shortDate, signClass } from "@/lib/format";
 import { sortTransactions } from "@/lib/portfolio";
@@ -103,7 +104,11 @@ function AssetPage() {
             tone={row.unrealizedBase}
           />
           <Stat label="Cantidad" value={qty(row.quantity)} />
-          <Stat label="Precio medio" value={price(row.avgPrice, asset.currency)} />
+          <Stat
+            label="Precio medio"
+            value={price(row.avgPrice, asset.currency)}
+            sub={asset.currency !== "EUR" && row.quantity > 0 ? `${price(row.costBase / row.quantity, "EUR")} de coste` : undefined}
+          />
         </dl>
 
         <div className="mt-4 flex flex-wrap gap-2">
@@ -199,6 +204,8 @@ function AssetPage() {
           currency={asset.currency}
           initialQty={row.quantity}
           initialAvg={row.avgPrice}
+          initialAvgEur={row.quantity > 0 ? row.costBase / row.quantity : 0}
+          initialInEur={txs.length === 1 && txs[0]!.fxRate != null}
           replaces={txs.length > 1 ? txs.length : 0}
           onCancel={() => setEditingPosition(false)}
           onSave={async (p) => {
@@ -265,6 +272,8 @@ function PositionForm({
   currency,
   initialQty,
   initialAvg,
+  initialAvgEur,
+  initialInEur,
   replaces,
   onSave,
   onCancel,
@@ -272,13 +281,23 @@ function PositionForm({
   currency: string;
   initialQty: number;
   initialAvg: number;
+  initialAvgEur: number;
+  initialInEur: boolean;
   replaces: number;
-  onSave: (p: { quantity: number; price: number }) => Promise<void>;
+  onSave: (p: { quantity: number; price: number; fxRate?: number }) => Promise<void>;
   onCancel: () => void;
 }) {
-  const fmt = (n: number) => (n ? String(Math.round(n * 1e6) / 1e6).replace(".", ",") : "");
+  const fmt = (n: number, d = 6) => (n ? String(Math.round(n * 10 ** d) / 10 ** d).replace(".", ",") : "");
+  const fx = useFxRate(currency);
+  const [inEur, setInEurState] = useState(initialInEur);
+  const eur = inEur && fx != null;
   const [q, setQ] = useState(fmt(initialQty));
-  const [a, setA] = useState(fmt(initialAvg));
+  const [a, setA] = useState(fmt(initialInEur ? initialAvgEur : initialAvg, initialInEur ? 4 : 6));
+  // Al cambiar de divisa se muestra el precio medio actual en la nueva divisa.
+  const setInEur = (v: boolean) => {
+    setInEurState(v);
+    setA(fmt(v ? initialAvgEur : initialAvg, v ? 4 : 6));
+  };
   const [error, setError] = useState<string | null>(null);
   const toNum = (s: string) => Number(s.replace(/\s/g, "").replace(",", "."));
   return (
@@ -289,7 +308,7 @@ function PositionForm({
         const quantity = toNum(q);
         const avg = toNum(a);
         if (!(quantity > 0 && avg > 0)) return setError("Indica una cantidad y un precio medio mayores que 0");
-        await onSave({ quantity, price: avg });
+        await onSave({ quantity, ...toAssetPrice(avg, eur, fx) });
       }}
     >
       <div className="grid grid-cols-2 gap-3">
@@ -299,13 +318,9 @@ function PositionForm({
           </label>
           <input id="p-qty" data-autofocus inputMode="decimal" className="input tabular h-12 text-lg font-semibold" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <div>
-          <label className="label" htmlFor="p-avg">
-            Precio medio ({currency})
-          </label>
-          <input id="p-avg" inputMode="decimal" className="input tabular h-12 text-lg font-semibold" value={a} onChange={(e) => setA(e.target.value)} />
-        </div>
+        <AvgPriceField id="p-avg" currency={currency} value={a} onChange={setA} inEur={eur} onInEurChange={setInEur} fx={fx} />
       </div>
+      {eur && <p className="-mt-2 text-xs text-muted">{fxHint(currency, fx!)}</p>}
       {replaces > 0 && (
         <Notice>Tus {replaces} compras y ventas se sustituirán por esta posición única.</Notice>
       )}
@@ -322,7 +337,7 @@ function PositionForm({
   );
 }
 
-function Stat({ label, value, pill, tone }: { label: string; value: string; pill?: number; tone?: number }) {
+function Stat({ label, value, pill, tone, sub }: { label: string; value: string; pill?: number; tone?: number; sub?: string }) {
   return (
     <div className="rounded-2xl bg-surface-2 px-3 py-2.5">
       <dt className="text-[11px] font-medium text-muted">{label}</dt>
@@ -330,6 +345,7 @@ function Stat({ label, value, pill, tone }: { label: string; value: string; pill
         {value}
         {pill != null && <ChangePill x={pill} />}
       </dd>
+      {sub && <dd className="tabular mt-0.5 text-[11px] text-muted">{sub}</dd>}
     </div>
   );
 }

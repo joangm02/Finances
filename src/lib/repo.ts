@@ -21,7 +21,7 @@ const uid = (): string => {
 
 export async function createAsset(
   input: AssetInput & { logo?: string },
-  firstTxs: (TransactionInput & { undated?: boolean })[] = [],
+  firstTxs: (TransactionInput & { undated?: boolean; fxRate?: number })[] = [],
 ): Promise<Asset> {
   const asset: Asset = { ...input, id: uid(), createdAt: now() };
   await db.transaction("rw", db.assets, db.transactions, async () => {
@@ -48,8 +48,8 @@ export async function addTransaction(assetId: string, input: TransactionInput): 
 }
 
 export async function updateTransaction(id: string, input: TransactionInput): Promise<void> {
-  // Al editar a mano un movimiento, su fecha pasa a ser real.
-  await db.transactions.update(id, { ...input, note: input.note || undefined, undated: undefined });
+  // Al editar a mano un movimiento, su fecha pasa a ser real y el precio va en la divisa del activo.
+  await db.transactions.update(id, { ...input, note: input.note || undefined, undated: undefined, fxRate: undefined });
 }
 
 export async function deleteTransaction(id: string): Promise<void> {
@@ -62,7 +62,7 @@ export async function deleteTransaction(id: string): Promise<void> {
  */
 export async function setPosition(
   assetId: string,
-  p: { quantity: number; price: number; date?: string },
+  p: { quantity: number; price: number; date?: string; fxRate?: number },
 ): Promise<void> {
   await db.transaction("rw", db.transactions, async () => {
     await db.transactions.where("assetId").equals(assetId).delete();
@@ -74,11 +74,14 @@ export async function setPosition(
         fee: 0,
         date: p.date ?? today(),
         undated: !p.date,
+        fxRate: p.fxRate,
       }),
     );
   });
 }
 
-function toTransaction(assetId: string, t: TransactionInput & { undated?: boolean }): Transaction {
-  return { ...t, note: t.note || undefined, id: uid(), assetId, createdAt: now() };
+function toTransaction(assetId: string, t: TransactionInput & { undated?: boolean; fxRate?: number }): Transaction {
+  const tx: Transaction = { ...t, note: t.note || undefined, id: uid(), assetId, createdAt: now() };
+  if (tx.fxRate == null) delete tx.fxRate;
+  return tx;
 }

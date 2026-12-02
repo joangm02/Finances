@@ -3,6 +3,7 @@ import { coingeckoHistory, coingeckoQuotes, coingeckoSearch } from "./coingecko"
 import { searchSymbols } from "./symbols";
 import { feedQuoteToQuote, loadFeedHistory, loadFeedIndex, searchFeed, type FeedIndex } from "./feed";
 import { parseKey, type History, type Quote, type SearchResult } from "./types";
+import { BASE_CURRENCY, fxSymbol } from "../types";
 
 /**
  * Punto único de acceso a datos de mercado (se ejecuta en el navegador):
@@ -17,6 +18,13 @@ export const NOT_IN_FEED = "Sin precios todavía: añade el ticker a data/ticker
 
 export function getFeedIndex(): Promise<FeedIndex> {
   return cached("feed:index", FEED_TTL, loadFeedIndex);
+}
+
+/** EUR por unidad de `currency` según el último feed publicado (undefined si no está). */
+export async function getFxRate(currency: string): Promise<number | undefined> {
+  if (currency.toUpperCase() === BASE_CURRENCY) return 1;
+  const index = await getFeedIndex();
+  return index.quotes[fxSymbol(currency.toUpperCase())]?.price;
 }
 
 export async function getQuotes(keys: string[]): Promise<{
@@ -90,8 +98,8 @@ export async function search(q: string): Promise<SearchResult[]> {
   const term = q.trim();
   const [feed, symbols, crypto] = await Promise.allSettled([
     getFeedIndex(),
-    cached(`s:td:${term.toUpperCase()}`, 24 * 3600, () => searchSymbols(term), { persist: true }),
-    cached(`s:cg:${term.toLowerCase()}`, 3600, () => coingeckoSearch(term)),
+    cached(`s:td2:${term.toUpperCase()}`, 24 * 3600, () => searchSymbols(term), { persist: true }),
+    cached(`s:cg2:${term.toLowerCase()}`, 3600, () => coingeckoSearch(term)),
   ]);
   const index = feed.status === "fulfilled" ? feed.value : undefined;
   const out: SearchResult[] = [];

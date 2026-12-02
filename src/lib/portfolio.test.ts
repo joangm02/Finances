@@ -103,3 +103,14 @@ describe("valuePortfolio", () => {
     expect(totals.missingQuotes).toBe(1);
   });
 });
+
+describe("precio medio en euros de un activo en USD", () => {
+  it("usa el cambio fijado (fxRate) en vez del cambio del día", () => {
+    const usd = asset({ currency: "USD" });
+    // 10 acciones a 100 € → guardado como 100/0,8 = 125 USD con fxRate 0,8
+    const txs = [tx({ quantity: 10, price: 125, fxRate: 0.8 })];
+    const s = computePosition(usd, txs, () => 0.9);
+    expect(s.costBase).toBeCloseTo(1000);
+    expect(s.cost).toBeCloseTo(1250);
+  });
+});

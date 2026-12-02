@@ -13,6 +13,8 @@ import { ASSET_TYPE_LABEL, BASE_CURRENCY, type AssetType } from "@/lib/types";
 import { AssetAvatar } from "./AssetAvatar";
 import { IconArrowLeft, IconBolt, IconSearch } from "./icons";
 import { ChangePill, Modal, Notice, Spinner, focusFirst } from "./ui";
+import { AvgPriceField, fxHint, toAssetPrice } from "./AvgPriceField";
+import { useFxRate } from "@/lib/client/hooks";
 
 type Step = "search" | "manual" | "details" | "activate";
 
@@ -100,7 +102,7 @@ function SearchStep({ onPick, onManual }: { onPick: (r: SearchResult) => void; o
         <input
           data-autofocus
           className="input h-12 pl-11 text-base"
-          placeholder="Código o nombre: VUAA, VWCE, Apple, bitcoin…"
+          placeholder="VUAA, Apple, bitcoin o un ISIN…"
           value={text}
           onChange={(e) => setText(e.target.value)}
           autoComplete="off"
@@ -253,6 +255,10 @@ function DetailsStep({
   const currency = asset.currency ?? BASE_CURRENCY;
   const [quantity, setQuantity] = useState("");
   const [avg, setAvg] = useState("");
+  const [inEur, setInEur] = useState(false);
+  const fx = useFxRate(currency);
+  const eur = inEur && currency !== BASE_CURRENCY && fx != null;
+  const shownCurrency = eur ? BASE_CURRENCY : currency;
   const [withDate, setWithDate] = useState(false);
   const [date, setDate] = useState(today());
   const [error, setError] = useState<string | null>(null);
@@ -262,7 +268,7 @@ function DetailsStep({
   const an = toNum(avg);
   const valid = qn > 0 && an > 0;
   const invested = valid ? qn * an : 0;
-  const value = valid && livePrice != null ? qn * livePrice : null;
+  const value = valid && livePrice != null ? qn * livePrice * (eur ? fx! : 1) : null;
 
   async function save() {
     if (!valid) return setError("Indica una cantidad y un precio medio mayores que 0");
@@ -281,7 +287,7 @@ function DetailsStep({
         {
           side: "buy",
           quantity: qn,
-          price: an,
+          ...toAssetPrice(an, eur, fx),
           fee: 0,
           date: withDate ? date : today(),
           undated: !withDate,
@@ -334,30 +340,19 @@ function DetailsStep({
             onChange={(e) => setQuantity(e.target.value)}
           />
         </div>
-        <div>
-          <label className="label" htmlFor="d-avg">
-            Precio medio ({currency})
-          </label>
-          <input
-            id="d-avg"
-            inputMode="decimal"
-            className="input tabular h-12 text-lg font-semibold"
-            placeholder="0,00"
-            value={avg}
-            onChange={(e) => setAvg(e.target.value)}
-          />
-        </div>
+        <AvgPriceField id="d-avg" currency={currency} value={avg} onChange={setAvg} inEur={eur} onInEurChange={setInEur} fx={fx} />
       </div>
+      {eur && <p className="-mt-2 text-xs text-muted">{fxHint(currency, fx!)}</p>}
 
       {valid && (
         <div className="grid grid-cols-3 gap-2 rounded-2xl border border-border p-3 text-center">
           <div>
             <p className="text-[11px] text-muted">Invertido</p>
-            <p className="tabular text-sm font-bold">{money(invested, currency)}</p>
+            <p className="tabular text-sm font-bold">{money(invested, shownCurrency)}</p>
           </div>
           <div>
             <p className="text-[11px] text-muted">Valor hoy</p>
-            <p className="tabular text-sm font-bold">{value != null ? money(value, currency) : "—"}</p>
+            <p className="tabular text-sm font-bold">{value != null ? money(value, shownCurrency) : "—"}</p>
           </div>
           <div>
             <p className="text-[11px] text-muted">Rentabilidad</p>

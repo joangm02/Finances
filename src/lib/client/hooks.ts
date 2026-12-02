@@ -11,7 +11,7 @@ import { makeLookup } from "../series";
 import { fxSymbol, marketKey, type Asset, type PricePoint, type Transaction } from "../types";
 import type { History } from "../market/types";
 import { NOT_IN_FEED } from "../market";
-import { fetchHistory, fetchQuotes } from "./api";
+import { fetchFxRate, fetchHistory, fetchQuotes } from "./api";
 
 const QUOTE_STALE = 60_000;
 const QUOTE_REFRESH = 5 * 60_000;
@@ -194,4 +194,16 @@ export function usePortfolio() {
   }, [assets, transactions, live.quotes, fxAt]);
 
   return { assets, transactions, live, history, fxAt, valuation, loaded: assets != null && transactions != null };
+}
+
+/** Tipo de cambio actual (EUR por unidad de `currency`), para introducir precios en euros. */
+export function useFxRate(currency: string | undefined): number | undefined {
+  const q = useQuery({
+    queryKey: ["fx-rate", currency],
+    queryFn: () => fetchFxRate(currency!),
+    enabled: !!currency && !isBase(currency),
+    staleTime: 5 * 60_000,
+  });
+  if (!currency) return undefined;
+  return isBase(currency) ? 1 : q.data;
 }

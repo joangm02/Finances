@@ -51,6 +51,11 @@ export interface Transaction {
    * evolución se trata como si la posición se tuviera desde el inicio del rango.
    */
   undated?: boolean;
+  /**
+   * EUR por unidad de la divisa del activo, fijado cuando el precio medio se dio en euros
+   * (p. ej. una acción en USD comprada con euros). Si existe, sustituye al cambio del día.
+   */
+  fxRate?: number;
   createdAt: string;
 }
 

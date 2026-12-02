@@ -72,7 +72,7 @@ export interface PositionStats extends PositionState {
 export function computePosition(asset: Asset, txs: Transaction[], fxAt: FxAt = identityFx): PositionStats {
   const sorted = sortTransactions(txs.filter((t) => t.assetId === asset.id));
   const s = emptyState();
-  for (const tx of sorted) applyTransaction(s, tx, fxAt(asset.currency, tx.date));
+  for (const tx of sorted) applyTransaction(s, tx, tx.fxRate ?? fxAt(asset.currency, tx.date));
   return {
     ...s,
     assetId: asset.id,
