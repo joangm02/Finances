@@ -12,11 +12,16 @@ cartera.
 
 ## Funcionalidades
 
-- **Añadir en dos pasos**: escribe el código o el nombre (`VUAA`, `VWCE`, `Santander`, `bitcoin`…), elige el
-  resultado y pon solo **cantidad y precio medio**. Ves al momento lo invertido, el valor de hoy y la
+- **Añadir en dos pasos**: escribe el código, el nombre o el **ISIN** (`VUAA`, `Apple`, `Inditex`,
+  `IE00BFMXXD54`, `bitcoin`…), elige el resultado y pon solo **cantidad y precio medio**. Ves al momento lo invertido, el valor de hoy y la
   rentabilidad. La fecha de compra es opcional.
-  - El buscador entiende los códigos de ETF y acciones europeas y te propone primero los que ya tienen
-    precio y los que cotizan en euros (Xetra, Ámsterdam, Milán, París, Madrid…).
+  - **Pensado para Revolut (España)**: muestra un resultado por producto, en la cotización que
+    ofrece Revolut: ETFs UCITS en euros (primero Xetra), acciones de EE. UU. en Nasdaq/NYSE en USD
+    y acciones europeas en su bolsa de origen (Madrid, Xetra, París…). Oculta réplicas, ADR, ETFs de
+    Londres en libras, memecoins y acciones "tokenizadas".
+  - Para acciones en dólares, el precio medio se puede escribir **en USD o en €** (botón $/€ dentro
+    del campo). En euros, tu coste queda exactamente como lo escribes y la plusvalía en euros incluye
+    el efecto del tipo de cambio.
   - Si quieres más detalle, en la ficha del activo puedes registrar **compra a compra** (fecha, cantidad,
     precio y comisión) y ventas, con coste medio ponderado y plusvalía realizada.
 - **Cotizaciones**: acciones, ETFs y tipos de cambio de Yahoo Finance, publicados cada ~30 min por una
@@ -62,11 +67,12 @@ GitHub Actions (cada ~30 min y en cada push)            GitHub Pages
 
 El buscador combina tres fuentes, todas accesibles desde el navegador:
 
-- Los tickers que ya tienen precio publicado ([`data/tickers.json`](data/tickers.json), ~60 ETFs y
-  acciones populares).
-- [Twelve Data](https://twelvedata.com) (`symbol_search`, sin clave) para cualquier otro ETF o acción; su
-  bolsa (MIC) se traduce al sufijo de Yahoo: `XETR → .DE`, `XAMS → .AS`, `XMIL → .MI`, `XMAD → .MC`…
-- CoinGecko para criptomonedas.
+- Los tickers que ya tienen precio publicado ([`data/tickers.json`](data/tickers.json), ~120 ETFs y
+  acciones habituales en Revolut: ETFs UCITS en EUR, grandes de EE. UU., Europa y el IBEX).
+- [Twelve Data](https://twelvedata.com) (`symbol_search`, sin clave; acepta ISIN) para cualquier otro ETF
+  o acción; su bolsa (MIC) se traduce al sufijo de Yahoo: `XETR → .DE`, `XAMS → .AS`, `XMAD → .MC`…
+  De cada producto se elige la cotización que ofrecería Revolut (`src/lib/market/symbols.ts`).
+- CoinGecko para criptomonedas (solo el top 500 por capitalización, como el catálogo de Revolut).
 
 Si eliges un ETF o una acción que aún no tiene precio, la app te ofrece **Activar precios**: abre GitHub
 con un issue ya rellenado (`Activar precios: VWRA.L`). Al pulsar *Create*, el workflow
@@ -173,6 +179,8 @@ fix(market): reintentar cuando Yahoo devuelve 429
 
 ## Ideas para siguientes iteraciones
 
+- Plusvalía realizada por **FIFO**, como exige Hacienda en el IRPF (ahora se usa coste medio, como
+  Revolut).
 - Exportar/importar la cartera en JSON (copia de seguridad o pasarla a otro dispositivo).
 - Dividendos y su rentabilidad.
 - Importar movimientos desde el CSV de tu broker.
