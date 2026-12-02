@@ -65,13 +65,30 @@ export function exchangeLabel(symbol: string): string {
   return Object.values(MIC_TO_YAHOO).find((e) => e.suffix === suffix)?.label ?? suffix.slice(1);
 }
 
+/** Minúsculas y sin tildes: "Telefonica" encuentra "Telefónica". */
+const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Nombres comerciales que no aparecen en el nombre oficial. */
+const ALIASES: Record<string, string> = {
+  "ITX.MC": "Inditex Zara",
+  "BBVA.MC": "BBVA",
+  "ACS.MC": "ACS",
+  "MC.PA": "LVMH",
+  "IAG.MC": "Iberia British Airways",
+  "RED.MC": "Red Electrica REE",
+  "ANA.MC": "Acciona",
+  "OR.PA": "L'Oreal",
+  "GOOGL": "Google",
+  "META": "Facebook",
+};
+
 /** Busca entre los tickers publicados (por símbolo o nombre). */
 export function searchFeed(index: FeedIndex, q: string): SearchResult[] {
-  const needle = q.toLowerCase();
+  const needle = fold(q);
   return Object.values(index.quotes)
     .filter((x) => !x.symbol.endsWith("=X"))
-    .filter((x) => x.symbol.toLowerCase().includes(needle) || x.name.toLowerCase().includes(needle))
-    .sort((a, b) => Number(!a.symbol.toLowerCase().startsWith(needle)) - Number(!b.symbol.toLowerCase().startsWith(needle)))
+    .filter((x) => fold(`${x.symbol} ${x.name} ${ALIASES[x.symbol] ?? ""}`).includes(needle))
+    .sort((a, b) => Number(!fold(a.symbol).startsWith(needle)) - Number(!fold(b.symbol).startsWith(needle)))
     .slice(0, 6)
     .map((x) => ({
       provider: "yahoo" as const,

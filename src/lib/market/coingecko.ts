@@ -58,17 +58,29 @@ export async function coingeckoHistory(id: string, from: string): Promise<Histor
   };
 }
 
+/** Ranking máximo por capitalización para aparecer en el buscador. */
+const MAX_RANK = 500;
+
 export async function coingeckoSearch(q: string): Promise<SearchResult[]> {
-  const data = await fetchJson<{ coins?: { id: string; name: string; symbol: string; large?: string; thumb?: string }[] }>(
+  const data = await fetchJson<{
+    coins?: { id: string; name: string; symbol: string; large?: string; thumb?: string; market_cap_rank?: number | null }[];
+  }>(
     `${BASE}/search?${new URLSearchParams({ query: q })}`,
   );
-  return (data.coins ?? []).slice(0, 6).map((c) => ({
-    provider: "coingecko" as const,
-    providerId: c.id,
-    symbol: c.symbol.toUpperCase(),
-    name: c.name,
-    type: "crypto" as const,
-    currency: BASE_CURRENCY,
-    logo: c.large ?? c.thumb,
-  }));
+  // Como en Revolut: solo cripto con capitalización relevante (fuera memecoins y acciones
+  // "tokenizadas" tipo Apple xStock).
+  const tokenized = /tokeni[sz]ed|xstock|astock|\bbstocks?\b|securities/i;
+  return (data.coins ?? [])
+    .filter((c) => c.market_cap_rank != null && c.market_cap_rank <= MAX_RANK)
+    .filter((c) => !tokenized.test(`${c.id} ${c.name}`))
+    .slice(0, 6)
+    .map((c) => ({
+      provider: "coingecko" as const,
+      providerId: c.id,
+      symbol: c.symbol.toUpperCase(),
+      name: c.name,
+      type: "crypto" as const,
+      currency: BASE_CURRENCY,
+      logo: c.large ?? c.thumb,
+    }));
 }
