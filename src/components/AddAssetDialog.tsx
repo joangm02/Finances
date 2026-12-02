@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import { fetchQuotes } from "@/lib/client/api";
+import { yahooLookupUrl } from "@/lib/config";
+import { NOT_IN_FEED } from "@/lib/market";
 import { price as fmtPrice } from "@/lib/format";
 import type { SearchResult } from "@/lib/market/types";
 import { createAsset } from "@/lib/repo";
 import { assetInput, firstError, type TransactionInput } from "@/lib/schemas";
 import { BASE_CURRENCY, type AssetType, type Provider } from "@/lib/types";
 import { AssetSearch } from "./AssetSearch";
+import { TickerListHelp } from "./TickerListHelp";
 import { emptyDraft, parseDraft, TxFields, type TxDraft } from "./TransactionForm";
 import { Modal, Notice, Segmented, Spinner } from "./ui";
 
@@ -37,7 +40,12 @@ export function AddAssetDialog({ open, onClose }: { open: boolean; onClose: () =
   const [step, setStep] = useState<"search" | "details">("search");
   const [asset, setAsset] = useState<AssetDraft>(blankAsset);
   const [manual, setManual] = useState(false);
-  const [livePrice, setLivePrice] = useState<{ loading: boolean; price?: number; error?: string }>({ loading: false });
+  const [livePrice, setLivePrice] = useState<{
+    loading: boolean;
+    price?: number;
+    error?: string;
+    notInFeed?: boolean;
+  }>({ loading: false });
   const [mode, setMode] = useState<Mode>("position");
   const [position, setPosition] = useState<TxDraft>(() => emptyDraft());
   const [purchases, setPurchases] = useState<TxDraft[]>(() => [emptyDraft()]);
@@ -82,7 +90,10 @@ export function AddAssetDialog({ open, onClose }: { open: boolean; onClose: () =
     try {
       const { quotes, errors } = await fetchQuotes([key]);
       const q = quotes[key];
-      if (!q) return setLivePrice({ loading: false, error: errors[key] ?? "Sin cotización" });
+      if (!q) {
+        const error = errors[key] ?? "Sin cotización";
+        return setLivePrice({ loading: false, error, notInFeed: error === NOT_IN_FEED });
+      }
       setAsset((a) => ({ ...a, currency: q.currency, name: a.name || q.name || "" }));
       setLivePrice({ loading: false, price: q.price });
     } catch (e) {
@@ -205,8 +216,39 @@ export function AddAssetDialog({ open, onClose }: { open: boolean; onClose: () =
                     {livePrice.price != null && (
                       <p className="mt-1 text-xs text-gain">Precio actual: {fmtPrice(livePrice.price, asset.currency)}</p>
                     )}
-                    {livePrice.error && <p className="mt-1 text-xs text-loss">{livePrice.error}</p>}
+                    {livePrice.error && !livePrice.notInFeed && (
+                      <p className="mt-1 text-xs text-loss">{livePrice.error}</p>
+                    )}
+                    {asset.provider === "yahoo" && (
+                      <a
+                        href={yahooLookupUrl(asset.providerId || asset.name || "")}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-1 block text-xs text-accent hover:underline"
+                      >
+                        Buscar el símbolo en Yahoo Finance ↗
+                      </a>
+                    )}
                   </div>
+                  {asset.provider === "yahoo" && (
+                    <div>
+                      <label className="label" htmlFor="a-currency">
+                        Divisa de cotización
+                      </label>
+                      <select
+                        id="a-currency"
+                        className="input"
+                        value={asset.currency}
+                        onChange={(e) => set({ currency: e.target.value })}
+                      >
+                        {["EUR", "USD", "GBP", "CHF", "DKK", "SEK", "NOK", "JPY", "CAD"].map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </>
               )}
               <div>
@@ -253,6 +295,14 @@ export function AddAssetDialog({ open, onClose }: { open: boolean; onClose: () =
                 />
               </div>
             </div>
+            {livePrice.notInFeed && asset.providerId && (
+              <Notice tone="warn">
+                <TickerListHelp symbols={[asset.providerId]} />
+                <p className="mt-2 text-xs text-muted">
+                  Puedes guardar el activo ya; se valorará a precio de compra hasta que haya precios.
+                </p>
+              </Notice>
+            )}
           </section>
 
           <section className="space-y-3">

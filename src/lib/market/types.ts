@@ -9,6 +9,8 @@ export interface Quote {
   name?: string;
   /** Momento de la cotización (ISO). */
   asOf: string;
+  /** El dato no se ha podido refrescar en la última actualización. */
+  stale?: boolean;
 }
 
 export interface History {
@@ -30,7 +32,7 @@ export interface SearchResult {
   currency?: string;
 }
 
-export class UpstreamError extends Error {
+export class MarketError extends Error {
   constructor(
     message: string,
     public status: number,

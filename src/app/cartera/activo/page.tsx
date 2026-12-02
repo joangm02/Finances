@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
 import { PriceChart } from "@/components/PriceChart";
 import { TransactionForm } from "@/components/TransactionForm";
 import { Badge, Modal, Notice, Segmented, Skeleton, Spinner } from "@/components/ui";
@@ -13,8 +13,17 @@ import { sortTransactions } from "@/lib/portfolio";
 import { addTransaction, deleteAsset, deleteTransaction, updateAsset, updateTransaction } from "@/lib/repo";
 import { ASSET_TYPE_LABEL, type AssetType, type Transaction } from "@/lib/types";
 
-export default function AssetPage() {
-  const { id } = useParams<{ id: string }>();
+/** /cartera/activo?id=… (los ids viven solo en el navegador, así que no hay rutas estáticas por activo). */
+export default function AssetPageWrapper() {
+  return (
+    <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+      <AssetPage />
+    </Suspense>
+  );
+}
+
+function AssetPage() {
+  const id = useSearchParams().get("id") ?? "";
   const router = useRouter();
   const { valuation, transactions, history, live, loaded } = usePortfolio();
   const row = valuation?.rows.find((r) => r.asset.id === id);

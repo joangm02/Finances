@@ -1,0 +1,19 @@
+{
+  "_info": "Símbolos de Yahoo Finance (acciones y ETFs) cuyos precios publica la GitHub Action cada ~30 min. Añade aquí los de tu cartera (p. ej. VWCE.DE, SAN.MC, AAPL) y guarda: la web se actualiza en unos 2 minutos. Las cripto no hace falta añadirlas.",
+  "tickers": [
+    "VWCE.DE",
+    "IWDA.AS",
+    "SXR8.DE",
+    "EUNL.DE",
+    "CSPX.L",
+    "AAPL",
+    "MSFT",
+    "NVDA",
+    "AMZN",
+    "GOOGL",
+    "SAN.MC",
+    "IBE.MC",
+    "ITX.MC",
+    "BBVA.MC"
+  ]
+}

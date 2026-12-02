@@ -3,19 +3,41 @@ interface Entry<T> {
   expires: number;
 }
 
-const MAX_ENTRIES = 2_000;
-const store = new Map<string, Entry<unknown>>();
+const memory = new Map<string, Entry<unknown>>();
 const inflight = new Map<string, Promise<unknown>>();
+const LS_PREFIX = "finances:cache:";
+
+function readStored<T>(key: string): Entry<T> | undefined {
+  try {
+    const raw = localStorage.getItem(LS_PREFIX + key);
+    return raw ? (JSON.parse(raw) as Entry<T>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeStored<T>(key: string, entry: Entry<T>): void {
+  try {
+    localStorage.setItem(LS_PREFIX + key, JSON.stringify(entry));
+  } catch {
+    // Sin espacio o sin almacenamiento (modo privado): basta con la caché en memoria.
+  }
+}
 
 /**
- * Caché en memoria por instancia del servidor, con:
- * - TTL por entrada,
+ * Caché en el navegador con:
+ * - TTL por entrada (en memoria y, si `persist`, también en localStorage para
+ *   no repetir peticiones al recargar la página),
  * - deduplicación de peticiones simultáneas a la misma clave,
  * - "stale-if-error": si el proveedor falla, se devuelve el último valor conocido.
- * Se complementa con la caché del CDN (cabeceras Cache-Control en las rutas).
  */
-export async function cached<T>(key: string, ttlSeconds: number, load: () => Promise<T>): Promise<T> {
-  const hit = store.get(key) as Entry<T> | undefined;
+export async function cached<T>(
+  key: string,
+  ttlSeconds: number,
+  load: () => Promise<T>,
+  opts: { persist?: boolean } = {},
+): Promise<T> {
+  const hit = (memory.get(key) as Entry<T> | undefined) ?? (opts.persist ? readStored<T>(key) : undefined);
   if (hit && hit.expires > Date.now()) return hit.value;
 
   const pending = inflight.get(key) as Promise<T> | undefined;
@@ -23,8 +45,9 @@ export async function cached<T>(key: string, ttlSeconds: number, load: () => Pro
 
   const p = load()
     .then((value) => {
-      if (store.size >= MAX_ENTRIES) store.delete(store.keys().next().value!);
-      store.set(key, { value, expires: Date.now() + ttlSeconds * 1000 });
+      const entry = { value, expires: Date.now() + ttlSeconds * 1000 };
+      memory.set(key, entry);
+      if (opts.persist) writeStored(key, entry);
       return value;
     })
     .catch((err) => {
@@ -37,6 +60,6 @@ export async function cached<T>(key: string, ttlSeconds: number, load: () => Pro
 }
 
 export function clearCache(): void {
-  store.clear();
+  memory.clear();
   inflight.clear();
 }

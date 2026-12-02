@@ -9,6 +9,7 @@ import { isBase, valuePortfolio, type FxAt, type LiveQuote } from "../portfolio"
 import { makeLookup } from "../series";
 import { fxSymbol, marketKey, type Asset, type PricePoint, type Transaction } from "../types";
 import type { History } from "../market/types";
+import { NOT_IN_FEED } from "../market";
 import { fetchHistory, fetchQuotes } from "./api";
 
 const QUOTE_STALE = 60_000;
@@ -75,10 +76,21 @@ export function useQuotes(assets: Asset[] | undefined) {
     return e;
   }, [assets, q.data]);
 
+  /** Símbolos de Yahoo de la cartera que aún no están en data/tickers.json. */
+  const missingTickers = useMemo(
+    () =>
+      (assets ?? [])
+        .filter((a) => a.provider === "yahoo" && q.data?.errors[marketKey(a)] === NOT_IN_FEED)
+        .map((a) => a.providerId),
+    [assets, q.data],
+  );
+
   return {
     quotes,
     fxNow,
     errors,
+    missingTickers,
+    feedUpdatedAt: q.data?.feedUpdatedAt,
     isLoading: q.isLoading,
     isFetching: q.isFetching,
     error: q.error,

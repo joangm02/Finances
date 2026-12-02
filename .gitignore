@@ -4,6 +4,8 @@ node_modules/
 .pnp.*
 
 # Next.js / build
+# Precios generados por scripts/fetch-prices.mjs (los publica la GitHub Action)
+public/prices/
 .next/
 out/
 build/

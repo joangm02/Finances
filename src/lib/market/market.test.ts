@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cached, clearCache } from "./cache";
-import { checkRateLimit } from "./rateLimit";
+import { feedFileName, searchFeed, type FeedIndex } from "./feed";
 import { parseKey } from "./types";
 
 afterEach(() => clearCache());
@@ -23,12 +23,33 @@ describe("cached", () => {
   });
 });
 
-describe("checkRateLimit", () => {
-  it("bloquea al superar el límite por IP", () => {
-    expect(checkRateLimit("1.1.1.1", 2).ok).toBe(true);
-    expect(checkRateLimit("1.1.1.1", 2).ok).toBe(true);
-    expect(checkRateLimit("1.1.1.1", 2).ok).toBe(false);
-    expect(checkRateLimit("2.2.2.2", 2).ok).toBe(true);
+describe("feed", () => {
+  const index: FeedIndex = {
+    updatedAt: "2026-12-02T10:00:00Z",
+    baseCurrency: "EUR",
+    errors: {},
+    quotes: {
+      "VWCE.DE": {
+        symbol: "VWCE.DE",
+        name: "Vanguard FTSE All-World UCITS ETF",
+        currency: "EUR",
+        price: 170,
+        changePct: 0.1,
+        asOf: "2026-12-02T10:00:00Z",
+      },
+      "USDEUR=X": { symbol: "USDEUR=X", name: "USD/EUR", currency: "EUR", price: 0.92, changePct: 0, asOf: "" },
+    },
+  };
+
+  it("nombre de archivo seguro igual que el script", () => {
+    expect(feedFileName("USDEUR=X")).toBe("USDEUR_X.json");
+    expect(feedFileName("VWCE.DE")).toBe("VWCE.DE.json");
+  });
+
+  it("busca por nombre o símbolo, sin tipos de cambio", () => {
+    expect(searchFeed(index, "vanguard").map((r) => r.providerId)).toEqual(["VWCE.DE"]);
+    expect(searchFeed(index, "usd")).toEqual([]);
+    expect(searchFeed(index, "vwce")[0]?.type).toBe("etf");
   });
 });
 

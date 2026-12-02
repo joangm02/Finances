@@ -1,50 +1,35 @@
-import { UpstreamError } from "./types";
-
-const UA = "Mozilla/5.0 (compatible; FinancesApp/0.1)";
+import { MarketError } from "./types";
 
 /**
- * GET JSON con timeout y reintentos con espera exponencial ante 429 y 5xx.
- * Respeta la cabecera Retry-After si el proveedor la envía (hasta 5 s).
+ * GET JSON desde el navegador con timeout y reintentos (espera exponencial)
+ * ante 429 y 5xx. Sin cabeceras propias para evitar peticiones "preflight" CORS.
  */
-export async function fetchJson<T>(
-  url: string,
-  init: { headers?: Record<string, string>; timeoutMs?: number; retries?: number } = {},
-): Promise<T> {
-  const { headers = {}, timeoutMs = 8_000, retries = 2 } = init;
+export async function fetchJson<T>(url: string, init: { timeoutMs?: number; retries?: number } = {}): Promise<T> {
+  const { timeoutMs = 10_000, retries = 2 } = init;
   let lastError: unknown;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      const res = await fetch(url, {
-        headers: { "User-Agent": UA, Accept: "application/json", ...headers },
-        signal: AbortSignal.timeout(timeoutMs),
-        cache: "no-store",
-      });
+      const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
       if (res.ok) return (await res.json()) as T;
-      const retryable = res.status === 429 || res.status >= 500;
-      lastError = new UpstreamError(
+      lastError = new MarketError(
         res.status === 429
-          ? "El proveedor de datos ha limitado las peticiones"
+          ? "El proveedor de datos ha limitado las peticiones; reintenta en un minuto"
           : res.status === 404
-            ? "Símbolo no encontrado"
+            ? "No encontrado"
             : `Error del proveedor (${res.status})`,
         res.status,
       );
-      if (!retryable || attempt === retries) break;
-      const retryAfter = Number(res.headers.get("retry-after"));
-      await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 5) * 1000 : 500 * 2 ** attempt);
+      if (res.status !== 429 && res.status < 500) break;
     } catch (err) {
       lastError =
-        err instanceof UpstreamError
+        err instanceof MarketError
           ? err
-          : new UpstreamError(
-              err instanceof Error && err.name === "TimeoutError" ? "El proveedor no responde" : "Error de red",
-              502,
+          : new MarketError(
+              err instanceof Error && err.name === "TimeoutError" ? "El proveedor no responde" : "Sin conexión",
+              0,
             );
-      if (attempt === retries) break;
-      await sleep(500 * 2 ** attempt);
     }
+    if (attempt < retries) await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
   }
   throw lastError;
 }
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

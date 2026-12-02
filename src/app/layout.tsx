@@ -22,8 +22,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Nav />
           <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
           <footer className="mx-auto max-w-6xl px-4 pb-8 text-xs text-muted">
-            Tus datos se guardan solo en este navegador. Cotizaciones de Yahoo Finance y CoinGecko, con fines
-            informativos.
+            Tus datos se guardan solo en este navegador. Cotizaciones de Yahoo Finance (acciones y ETFs, cada ~30 min)
+            y CoinGecko (cripto), con fines informativos.
           </footer>
         </Providers>
       </body>

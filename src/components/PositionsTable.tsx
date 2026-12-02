@@ -93,7 +93,7 @@ export function PositionsTable({
             {sorted.map((r) => (
               <tr key={r.asset.id} className="hover:bg-surface-2">
                 <td className="px-3 py-2.5">
-                  <Link href={`/cartera/${r.asset.id}`} className="block">
+                  <Link href={`/cartera/activo?id=${r.asset.id}`} className="block">
                     <span className="flex items-center gap-2 font-medium">
                       {r.asset.symbol} <Badge>{ASSET_TYPE_LABEL[r.asset.type]}</Badge>
                     </span>
@@ -131,7 +131,7 @@ export function PositionsTable({
       <ul className="space-y-2 md:hidden">
         {sorted.map((r) => (
           <li key={r.asset.id}>
-            <Link href={`/cartera/${r.asset.id}`} className="card block p-3">
+            <Link href={`/cartera/activo?id=${r.asset.id}`} className="card block p-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="flex items-center gap-2 font-medium">

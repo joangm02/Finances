@@ -42,7 +42,7 @@ export default function CarteraPage() {
               <ul className="mt-2 space-y-1">
                 {closed.map((r) => (
                   <li key={r.asset.id}>
-                    <Link href={`/cartera/${r.asset.id}`} className="text-accent hover:underline">
+                    <Link href={`/cartera/activo?id=${r.asset.id}`} className="text-accent hover:underline">
                       {r.asset.symbol} · {r.asset.name}
                     </Link>
                   </li>

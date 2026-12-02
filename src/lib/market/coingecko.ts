@@ -1,22 +1,17 @@
 import { addDays, daysBetween, toISODate, today } from "../dates";
 import { BASE_CURRENCY } from "../types";
-import { env } from "./env";
 import { fetchJson } from "./http";
 import type { History, Quote, SearchResult } from "./types";
-import { UpstreamError } from "./types";
+import { MarketError } from "./types";
 
 /**
- * CoinGecko (criptomonedas). Funciona sin clave; con COINGECKO_API_KEY ("Demo")
- * el límite de peticiones es mayor. Los precios se piden ya en la divisa base.
+ * CoinGecko (criptomonedas), llamado directamente desde el navegador (permite CORS)
+ * y sin clave. Los precios se piden ya en la divisa base.
  */
 const BASE = "https://api.coingecko.com/api/v3";
 /** El acceso gratuito solo da 365 días de histórico. */
 const MAX_DAYS = 365;
 const VS = BASE_CURRENCY.toLowerCase();
-
-function headers(): Record<string, string> {
-  return env.coingeckoApiKey ? { "x-cg-demo-api-key": env.coingeckoApiKey } : {};
-}
 
 type SimplePrice = Record<string, Record<string, number | undefined>>;
 
@@ -29,7 +24,7 @@ export async function coingeckoQuotes(ids: string[]): Promise<Record<string, Quo
     include_24hr_change: "true",
     include_last_updated_at: "true",
   });
-  const data = await fetchJson<SimplePrice>(`${BASE}/simple/price?${qs}`, { headers: headers() });
+  const data = await fetchJson<SimplePrice>(`${BASE}/simple/price?${qs}`);
   const out: Record<string, Quote> = {};
   for (const id of ids) {
     const d = data[id];
@@ -51,9 +46,8 @@ export async function coingeckoHistory(id: string, from: string): Promise<Histor
   const qs = new URLSearchParams({ vs_currency: VS, days: String(days), interval: "daily" });
   const data = await fetchJson<{ prices?: [number, number][] }>(
     `${BASE}/coins/${encodeURIComponent(id)}/market_chart?${qs}`,
-    { headers: headers() },
   );
-  if (!data.prices) throw new UpstreamError(`Moneda no encontrada: ${id}`, 404);
+  if (!data.prices) throw new MarketError(`Moneda no encontrada: ${id}`, 404);
   const byDate = new Map<string, number>();
   for (const [ms, price] of data.prices) byDate.set(toISODate(new Date(ms)), price);
   return {
@@ -67,7 +61,6 @@ export async function coingeckoHistory(id: string, from: string): Promise<Histor
 export async function coingeckoSearch(q: string): Promise<SearchResult[]> {
   const data = await fetchJson<{ coins?: { id: string; name: string; symbol: string }[] }>(
     `${BASE}/search?${new URLSearchParams({ query: q })}`,
-    { headers: headers() },
   );
   return (data.coins ?? []).slice(0, 6).map((c) => ({
     provider: "coingecko" as const,

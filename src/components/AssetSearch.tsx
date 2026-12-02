@@ -26,13 +26,13 @@ export function AssetSearch({ onPick }: { onPick: (r: SearchResult) => void }) {
     <div className="space-y-3">
       <div>
         <label className="label" htmlFor="asset-search">
-          Busca por nombre, ticker o ISIN
+          Busca por nombre o ticker
         </label>
         <input
           id="asset-search"
           data-autofocus
           className="input"
-          placeholder="p. ej. Vanguard All-World, AAPL, bitcoin"
+          placeholder="p. ej. Vanguard, AAPL, bitcoin"
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
@@ -44,6 +44,10 @@ export function AssetSearch({ onPick }: { onPick: (r: SearchResult) => void }) {
       )}
       {search.error && <Notice tone="error">{search.error.message}</Notice>}
       {search.data && search.data.length === 0 && <Notice>Sin resultados para “{q}”.</Notice>}
+      <p className="text-xs text-muted">
+        Las cripto se buscan en CoinGecko. Las acciones y ETFs, entre los tickers de la lista de precios; si el tuyo no
+        aparece, introdúcelo manualmente con su símbolo de Yahoo Finance.
+      </p>
       {search.data && search.data.length > 0 && (
         <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
           {search.data.map((r) => (
