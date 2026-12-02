@@ -1,0 +1,59 @@
+name: Activar precios de un ticker
+
+# El botón «Activar precios» de la app abre un issue con el título
+# "Activar precios: VUAA.DE". Este workflow añade el símbolo a
+# data/tickers.json, vuelve a publicar la web y cierra el issue.
+# Solo actúa con issues abiertos por el propietario del repositorio.
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: add-ticker
+  cancel-in-progress: false
+
+jobs:
+  add:
+    if: startsWith(github.event.issue.title, 'Activar precios:') && github.event.issue.author_association == 'OWNER'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Añadir tickers
+        id: add
+        env:
+          TITLE: ${{ github.event.issue.title }}
+        run: node scripts/add-tickers.mjs "$TITLE"
+
+      - name: Commit
+        if: steps.add.outputs.added != ''
+        env:
+          ADDED: ${{ steps.add.outputs.added }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/tickers.json
+          git commit -m "chore(tickers): activar precios de $ADDED"
+          git push
+
+      - name: Publicar la web
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --ref main --repo "$GITHUB_REPOSITORY"
+
+      - name: Cerrar el issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+          REQUESTED: ${{ steps.add.outputs.requested }}
+        run: |
+          gh issue close "$NUMBER" --repo "$GITHUB_REPOSITORY" --comment "✅ Precios activados para: ${REQUESTED:-(ningún símbolo válido)}. La web se está publicando; en unos minutos verás los precios en la app."

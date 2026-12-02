@@ -1,5 +1,5 @@
-import { eachDay } from "./dates";
-import { applyTransaction, emptyState, sortTransactions, type FxAt } from "./portfolio";
+import { addDays, eachDay } from "./dates";
+import { applyTransaction, effectiveDate, emptyState, sortTransactions, type FxAt } from "./portfolio";
 import { makeLookup } from "./series";
 import type { Asset, PricePoint, Transaction } from "./types";
 
@@ -21,6 +21,20 @@ export interface WealthSeriesInput {
   to: string;
   /** Precio actual por id de activo; sustituye al cierre del último día. */
   latest?: Record<string, number | undefined>;
+}
+
+/**
+ * Primera fecha a dibujar. Si hay altas sin fecha, la gráfica puede ir hasta
+ * `undatedLookbackDays` atrás (se valoran como si se tuvieran desde entonces).
+ */
+export function earliestDate(transactions: Transaction[], today: string, undatedLookbackDays = 3 * 365): string | null {
+  if (transactions.length === 0) return null;
+  let earliest = today;
+  for (const t of transactions) {
+    const d = t.undated ? addDays(today, -undatedLookbackDays) : t.date;
+    if (d < earliest) earliest = d;
+  }
+  return earliest;
 }
 
 /**
@@ -50,7 +64,7 @@ export function buildWealthSeries(input: WealthSeriesInput): WealthPoint[] {
     let value = 0;
     let invested = 0;
     for (const a of perAsset) {
-      while (a.next < a.txs.length && a.txs[a.next]!.date <= date) {
+      while (a.next < a.txs.length && effectiveDate(a.txs[a.next]!) <= date) {
         const tx = a.txs[a.next++]!;
         applyTransaction(a.state, tx, fxAt(a.asset.currency, tx.date));
         a.lastTxPrice = tx.price;

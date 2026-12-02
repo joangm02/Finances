@@ -23,6 +23,8 @@ export interface Asset {
   /** Divisa en la que cotiza el activo y en la que se expresan los precios de sus movimientos. */
   currency: string;
   isin?: string;
+  /** Logo (las cripto lo traen de CoinGecko). */
+  logo?: string;
   createdAt: string;
 }
 
@@ -44,6 +46,11 @@ export interface Transaction {
   /** Comisiones, en la divisa del activo. */
   fee: number;
   note?: string;
+  /**
+   * Alta rápida (cantidad + precio medio) sin fecha de compra. En la gráfica de
+   * evolución se trata como si la posición se tuviera desde el inicio del rango.
+   */
+  undated?: boolean;
   createdAt: string;
 }
 

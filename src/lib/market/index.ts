@@ -1,5 +1,6 @@
 import { cached } from "./cache";
 import { coingeckoHistory, coingeckoQuotes, coingeckoSearch } from "./coingecko";
+import { searchSymbols } from "./symbols";
 import { feedQuoteToQuote, loadFeedHistory, loadFeedIndex, searchFeed, type FeedIndex } from "./feed";
 import { parseKey, type History, type Quote, type SearchResult } from "./types";
 
@@ -78,13 +79,36 @@ export async function getHistory(key: string, from: string): Promise<History> {
   return cached(`h:${key}:${from}`, HISTORY_TTL, () => coingeckoHistory(k.id, from), { persist: true });
 }
 
+/**
+ * Búsqueda combinada:
+ * 1. tickers con precios publicados (instantáneo),
+ * 2. códigos de acciones/ETFs en cualquier bolsa (Twelve Data → símbolo de Yahoo),
+ * 3. cripto (CoinGecko).
+ * Los resultados que ya tienen precios en el feed se marcan con `inFeed` y `price`.
+ */
 export async function search(q: string): Promise<SearchResult[]> {
-  const [feed, crypto] = await Promise.allSettled([
-    getFeedIndex().then((i) => searchFeed(i, q)),
-    cached(`s:${q.toLowerCase()}`, 3600, () => coingeckoSearch(q)),
+  const term = q.trim();
+  const [feed, symbols, crypto] = await Promise.allSettled([
+    getFeedIndex(),
+    cached(`s:td:${term.toUpperCase()}`, 24 * 3600, () => searchSymbols(term), { persist: true }),
+    cached(`s:cg:${term.toLowerCase()}`, 3600, () => coingeckoSearch(term)),
   ]);
-  const out = [...(feed.status === "fulfilled" ? feed.value : []), ...(crypto.status === "fulfilled" ? crypto.value : [])];
-  if (out.length === 0 && feed.status === "rejected" && crypto.status === "rejected") throw crypto.reason;
+  const index = feed.status === "fulfilled" ? feed.value : undefined;
+  const out: SearchResult[] = [];
+  const seen = new Set<string>();
+  const push = (r: SearchResult) => {
+    const k = `${r.provider}:${r.providerId}`;
+    if (seen.has(k)) return;
+    seen.add(k);
+    const fq = r.provider === "yahoo" ? index?.quotes[r.providerId] : undefined;
+    out.push(fq ? { ...r, inFeed: true, price: fq.price, currency: fq.currency } : r);
+  };
+  if (index) searchFeed(index, term).forEach(push);
+  if (symbols.status === "fulfilled") symbols.value.forEach(push);
+  if (crypto.status === "fulfilled") crypto.value.slice(0, 5).forEach(push);
+  if (out.length === 0 && [feed, symbols, crypto].every((r) => r.status === "rejected")) {
+    throw (crypto as PromiseRejectedResult).reason;
+  }
   return out;
 }
 

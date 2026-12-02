@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rangeStart } from "./dates";
-import { buildWealthSeries } from "./history";
+import { buildWealthSeries, earliestDate } from "./history";
 import { identityFx } from "./portfolio";
 import type { Asset, Transaction } from "./types";
 
@@ -82,5 +82,29 @@ describe("rangeStart", () => {
     expect(rangeStart("1A", "2024-06-15", "2024-03-01")).toBe("2024-03-01");
     expect(rangeStart("1M", "2024-06-15", "2020-01-01")).toBe("2024-05-15");
     expect(rangeStart("YTD", "2024-06-15", "2020-01-01")).toBe("2024-01-01");
+  });
+});
+
+describe("altas sin fecha (cantidad + precio medio)", () => {
+  it("se valoran como si se tuvieran desde el inicio del rango", () => {
+    const s = buildWealthSeries({
+      assets: [asset],
+      transactions: [tx({ date: "2024-01-10", undated: true, quantity: 2, price: 50 })],
+      prices: { a1: [{ date: "2024-01-01", close: 40 }] },
+      fxAt: identityFx,
+      from: "2024-01-01",
+      to: "2024-01-02",
+      latest: { a1: 60 },
+    });
+    expect(s).toEqual([
+      { date: "2024-01-01", value: 80, invested: 100 },
+      { date: "2024-01-02", value: 120, invested: 100 },
+    ]);
+  });
+
+  it("earliestDate retrocede para altas sin fecha y respeta las fechadas", () => {
+    expect(earliestDate([tx({ date: "2024-05-01", undated: true })], "2024-05-01", 30)).toBe("2024-04-01");
+    expect(earliestDate([tx({ date: "2020-01-01" }), tx({ undated: true })], "2024-05-01", 30)).toBe("2020-01-01");
+    expect(earliestDate([], "2024-05-01")).toBeNull();
   });
 });

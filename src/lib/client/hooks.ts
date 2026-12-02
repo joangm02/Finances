@@ -5,6 +5,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useCallback, useMemo } from "react";
 import { today } from "../dates";
 import { db } from "../db";
+import { earliestDate } from "../history";
 import { isBase, valuePortfolio, type FxAt, type LiveQuote } from "../portfolio";
 import { makeLookup } from "../series";
 import { fxSymbol, marketKey, type Asset, type PricePoint, type Transaction } from "../types";
@@ -99,12 +100,14 @@ export function useQuotes(assets: Asset[] | undefined) {
   };
 }
 
-/** Primera fecha con movimientos de cada activo. */
+/** Primera fecha con movimientos de cada activo (las altas sin fecha piden histórico de 3 años). */
 export function firstDates(transactions: Transaction[]): Record<string, string> {
   const out: Record<string, string> = {};
+  const t0 = today();
   for (const t of transactions) {
+    const d = earliestDate([t], t0)!;
     const cur = out[t.assetId];
-    if (!cur || t.date < cur) out[t.assetId] = t.date;
+    if (!cur || d < cur) out[t.assetId] = d;
   }
   return out;
 }

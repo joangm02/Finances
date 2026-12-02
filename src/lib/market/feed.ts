@@ -62,7 +62,8 @@ export function searchFeed(index: FeedIndex, q: string): SearchResult[] {
   return Object.values(index.quotes)
     .filter((x) => !x.symbol.endsWith("=X"))
     .filter((x) => x.symbol.toLowerCase().includes(needle) || x.name.toLowerCase().includes(needle))
-    .slice(0, 10)
+    .sort((a, b) => Number(!a.symbol.toLowerCase().startsWith(needle)) - Number(!b.symbol.toLowerCase().startsWith(needle)))
+    .slice(0, 6)
     .map((x) => ({
       provider: "yahoo" as const,
       providerId: x.symbol,
@@ -71,5 +72,7 @@ export function searchFeed(index: FeedIndex, q: string): SearchResult[] {
       type: /\b(ETF|UCITS|Index|Fund)\b/i.test(x.name) ? ("etf" as const) : ("stock" as const),
       currency: x.currency,
       exchange: x.symbol.includes(".") ? x.symbol.split(".").pop() : undefined,
+      price: x.price,
+      inFeed: true,
     }));
 }

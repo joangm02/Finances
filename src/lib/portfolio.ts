@@ -20,9 +20,17 @@ export interface PositionState {
 
 export const emptyState = (): PositionState => ({ quantity: 0, cost: 0, costBase: 0, realizedBase: 0 });
 
+/** Fecha a efectos de orden y de la gráfica: las altas rápidas sin fecha van "desde siempre". */
+export const UNDATED = "0000-01-01";
+export function effectiveDate(tx: Transaction): string {
+  return tx.undated ? UNDATED : tx.date;
+}
+
 /** Orden estable de movimientos: por fecha y, en el mismo día, por orden de alta. */
 export function sortTransactions(txs: Transaction[]): Transaction[] {
-  return [...txs].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+  return [...txs].sort(
+    (a, b) => effectiveDate(a).localeCompare(effectiveDate(b)) || a.createdAt.localeCompare(b.createdAt),
+  );
 }
 
 /** Aplica un movimiento al estado (muta y devuelve `s`). Las ventas por encima de lo disponible se limitan. */

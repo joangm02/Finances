@@ -1,5 +1,6 @@
 "use client";
 
+import { today } from "./dates";
 import { db } from "./db";
 import type { AssetInput, TransactionInput } from "./schemas";
 import type { Asset, Transaction } from "./types";
@@ -18,7 +19,10 @@ const uid = (): string => {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 };
 
-export async function createAsset(input: AssetInput, firstTxs: TransactionInput[] = []): Promise<Asset> {
+export async function createAsset(
+  input: AssetInput & { logo?: string },
+  firstTxs: (TransactionInput & { undated?: boolean })[] = [],
+): Promise<Asset> {
   const asset: Asset = { ...input, id: uid(), createdAt: now() };
   await db.transaction("rw", db.assets, db.transactions, async () => {
     await db.assets.add(asset);
@@ -44,13 +48,37 @@ export async function addTransaction(assetId: string, input: TransactionInput): 
 }
 
 export async function updateTransaction(id: string, input: TransactionInput): Promise<void> {
-  await db.transactions.update(id, { ...input, note: input.note || undefined });
+  // Al editar a mano un movimiento, su fecha pasa a ser real.
+  await db.transactions.update(id, { ...input, note: input.note || undefined, undated: undefined });
 }
 
 export async function deleteTransaction(id: string): Promise<void> {
   await db.transactions.delete(id);
 }
 
-function toTransaction(assetId: string, t: TransactionInput): Transaction {
+/**
+ * Sustituye todos los movimientos del activo por una única posición
+ * (cantidad + precio medio). Conserva la fecha si la había.
+ */
+export async function setPosition(
+  assetId: string,
+  p: { quantity: number; price: number; date?: string },
+): Promise<void> {
+  await db.transaction("rw", db.transactions, async () => {
+    await db.transactions.where("assetId").equals(assetId).delete();
+    await db.transactions.add(
+      toTransaction(assetId, {
+        side: "buy",
+        quantity: p.quantity,
+        price: p.price,
+        fee: 0,
+        date: p.date ?? today(),
+        undated: !p.date,
+      }),
+    );
+  });
+}
+
+function toTransaction(assetId: string, t: TransactionInput & { undated?: boolean }): Transaction {
   return { ...t, note: t.note || undefined, id: uid(), assetId, createdAt: now() };
 }

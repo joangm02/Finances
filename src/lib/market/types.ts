@@ -30,6 +30,11 @@ export interface SearchResult {
   exchange?: string;
   /** Si el proveedor la conoce de antemano (cripto: siempre EUR). */
   currency?: string;
+  logo?: string;
+  /** Precio actual si ya está disponible (ticker en la lista de precios o cripto). */
+  price?: number;
+  /** Tiene precios publicados en el feed. */
+  inFeed?: boolean;
 }
 
 export class MarketError extends Error {

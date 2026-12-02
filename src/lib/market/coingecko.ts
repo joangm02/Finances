@@ -59,7 +59,7 @@ export async function coingeckoHistory(id: string, from: string): Promise<Histor
 }
 
 export async function coingeckoSearch(q: string): Promise<SearchResult[]> {
-  const data = await fetchJson<{ coins?: { id: string; name: string; symbol: string }[] }>(
+  const data = await fetchJson<{ coins?: { id: string; name: string; symbol: string; large?: string; thumb?: string }[] }>(
     `${BASE}/search?${new URLSearchParams({ query: q })}`,
   );
   return (data.coins ?? []).slice(0, 6).map((c) => ({
@@ -69,5 +69,6 @@ export async function coingeckoSearch(q: string): Promise<SearchResult[]> {
     name: c.name,
     type: "crypto" as const,
     currency: BASE_CURRENCY,
+    logo: c.large ?? c.thumb,
   }));
 }
