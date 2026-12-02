@@ -99,6 +99,7 @@ function AssetPage() {
               <>
                 <p className="text-xl font-extrabold">{price(row.price, asset.currency)}</p>
                 {quote?.changePct != null && <ChangePill x={quote.changePct / 100}>{pct(quote.changePct / 100)} hoy</ChangePill>}
+                {quote?.venue && <p className="mt-0.5 text-[11px] text-muted">Precio de {quote.venue}, como Revolut</p>}
               </>
             ) : live.isLoading ? (
               <Spinner />

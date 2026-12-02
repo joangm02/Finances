@@ -135,6 +135,8 @@ export interface LiveQuote {
   fx: number;
   /** Variación diaria en %, si el proveedor la da. */
   changePct?: number | null;
+  /** Mercado del precio (p. ej. "Tradegate"). */
+  venue?: string;
 }
 
 export interface PositionValuation extends PositionStats {

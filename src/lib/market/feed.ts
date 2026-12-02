@@ -17,6 +17,8 @@ export interface FeedQuote {
   asOf: string;
   /** El último intento de actualizar falló y se reutilizó el dato anterior. */
   stale?: boolean;
+  /** Mercado del precio actual si no es el de Yahoo (p. ej. "Tradegate"). */
+  venue?: string;
 }
 
 export interface FeedIndex {
@@ -45,6 +47,7 @@ export function feedQuoteToQuote(q: FeedQuote): Quote {
     name: q.name,
     asOf: q.asOf,
     stale: q.stale,
+    venue: q.venue,
   };
 }
 

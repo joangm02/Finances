@@ -63,7 +63,7 @@ export function useQuotes(assets: Asset[] | undefined) {
       if (!quote) continue;
       const fx = isBase(quote.currency) ? 1 : fxNow[fxKey(quote.currency)];
       if (fx == null) continue;
-      out[a.id] = { price: quote.price, fx, changePct: quote.changePct };
+      out[a.id] = { price: quote.price, fx, changePct: quote.changePct, venue: quote.venue };
     }
     return out;
   }, [assets, q.data, fxNow]);

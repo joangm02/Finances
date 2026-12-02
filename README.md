@@ -34,7 +34,12 @@ cartera.
 - **Borrar todo**: al final de la pestaña Cartera, elimina toda la cartera de este dispositivo
   (pide escribir «BORRAR» para confirmar).
 - **Cotizaciones**: acciones, ETFs y tipos de cambio de Yahoo Finance, publicados cada ~30 min por una
-  GitHub Action; cripto de CoinGecko en tiempo real. Con caché, reintentos y estados de carga y error.
+  GitHub Action; cripto de CoinGecko en tiempo real.
+  - **ETFs al precio de Revolut**: Revolut (España/EEE) ejecuta los ETF vía Upvest en **Tradegate** y muestra
+    el último precio negociado. Para los ETF con ISIN en [`data/isins.json`](data/isins.json), el precio
+    actual se toma de Tradegate (la ficha lo indica: «Precio de Tradegate, como Revolut»); el histórico
+    sigue siendo el de Yahoo. Si Tradegate falla o su precio se aleja más de un 3 % del de Yahoo, se usa
+    Yahoo. Con caché, reintentos y estados de carga y error.
 - **Divisas**: todo se muestra en **EUR**. Si un activo cotiza en otra divisa (p. ej. USD), el valor actual
   usa el tipo de cambio de hoy y el coste usa el del día de cada compra.
 - **Resumen**: patrimonio, capital invertido, plusvalía latente (€ y %), variación de hoy y plusvalía
@@ -117,6 +122,7 @@ posición. En escritorio, la misma app con barra superior y dos columnas.
 
 ```
 data/tickers.json            Tickers de acciones/ETFs con precios publicados
+data/isins.json              ISIN de los ETF para tomar el precio de Tradegate (Revolut)
 scripts/fetch-prices.mjs     Descarga de precios (la ejecuta la GitHub Action)
 scripts/add-tickers.mjs      Añade símbolos a la lista (issue "Activar precios: …")
 .github/workflows/deploy.yml Build + precios + publicación en GitHub Pages

@@ -11,6 +11,8 @@ export interface Quote {
   asOf: string;
   /** El dato no se ha podido refrescar en la última actualización. */
   stale?: boolean;
+  /** Mercado del precio (p. ej. "Tradegate", donde Revolut ejecuta los ETF). */
+  venue?: string;
 }
 
 export interface History {
