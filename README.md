@@ -23,7 +23,7 @@ cartera.
     del campo). En euros, tu coste queda exactamente como lo escribes y la plusvalía en euros incluye
     el efecto del tipo de cambio.
   - Si quieres más detalle, en la ficha del activo puedes registrar **compra a compra** (fecha, cantidad,
-    precio y comisión) y ventas, con coste medio ponderado y plusvalía realizada.
+    precio y comisión) y ventas.
 - **Cotizaciones**: acciones, ETFs y tipos de cambio de Yahoo Finance, publicados cada ~30 min por una
   GitHub Action; cripto de CoinGecko en tiempo real. Con caché, reintentos y estados de carga y error.
 - **Divisas**: todo se muestra en **EUR**. Si un activo cotiza en otra divisa (p. ej. USD), el valor actual
@@ -31,6 +31,12 @@ cartera.
 - **Resumen**: patrimonio, capital invertido, plusvalía latente (€ y %), variación de hoy y plusvalía
   realizada; evolución del patrimonio vs. capital invertido (1M, 3M, 6M, año, 1A, todo); reparto por activo
   o tipo; filtro por tipo de activo; tabla con peso, rentabilidad y precio actual vs. precio medio.
+- **Plusvalías para la renta (IRPF)**: las ventas se calculan por **FIFO** (lo primero que compraste es
+  lo primero que vendes, art. 37.2 de la Ley del IRPF), en euros con el cambio de cada fecha. El resumen
+  muestra ganancias, pérdidas y neto por ejercicio con el detalle de cada venta (transmisión,
+  adquisición y resultado). Es orientativo: no aplica la regla de los dos meses ni incluye dividendos.
+  Tras una venta parcial, el precio medio es el de los lotes que te quedan, por lo que puede diferir
+  del que muestra Revolut (que usa coste medio).
 
 ## Arquitectura
 
@@ -58,7 +64,7 @@ GitHub Actions (cada ~30 min y en cada push)            GitHub Pages
   precios nunca salen del navegador.
 - **Modelo**: `Asset` + `Transaction`. El modo "cantidad + precio medio" se guarda como una única compra,
   así los dos modos comparten los mismos cálculos.
-- **Cálculos puros y con tests** (`src/lib/portfolio.ts`, `src/lib/history.ts`): coste medio ponderado,
+- **Cálculos puros y con tests** (`src/lib/portfolio.ts`, `src/lib/history.ts`): lotes FIFO,
   plusvalías, pesos y la serie diaria de patrimonio (con forward-fill en fines de semana y festivos).
 - **Datos de mercado** (`src/lib/market/`): `feed.ts` (precios publicados por la Action) y
   `coingecko.ts`, detrás de `index.ts`.
@@ -179,8 +185,6 @@ fix(market): reintentar cuando Yahoo devuelve 429
 
 ## Ideas para siguientes iteraciones
 
-- Plusvalía realizada por **FIFO**, como exige Hacienda en el IRPF (ahora se usa coste medio, como
-  Revolut).
 - Exportar/importar la cartera en JSON (copia de seguridad o pasarla a otro dispositivo).
 - Dividendos y su rentabilidad.
 - Importar movimientos desde el CSV de tu broker.
