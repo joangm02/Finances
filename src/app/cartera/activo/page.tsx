@@ -10,6 +10,7 @@ import { IconArrowLeft, IconChevronRight } from "@/components/icons";
 import { Badge, ChangePill, Modal, Notice, Segmented, Skeleton, Spinner } from "@/components/ui";
 import { useFxRate, usePortfolio } from "@/lib/client/hooks";
 import { AvgPriceField, fxHint, toAssetPrice } from "@/components/AvgPriceField";
+import { QuantityField } from "@/components/QuantityField";
 import { DateField, datesError, purchaseDates } from "@/components/DateField";
 import { datesOf, type PurchaseDates } from "@/lib/purchases";
 import { RANGES, rangeStart, today, type RangeKey } from "@/lib/dates";
@@ -234,6 +235,7 @@ function AssetPage() {
           initialAvgEur={row.quantity > 0 ? row.costBase / row.quantity : 0}
           initialInEur={txs.length === 1 && txs[0]!.fxRate != null}
           initialDates={initialDates}
+          livePrice={row.price ?? undefined}
           replaces={simple ? 0 : txs.length}
           onCancel={() => setEditingPosition(false)}
           onSave={async (p) => {
@@ -303,6 +305,7 @@ function PositionForm({
   initialAvgEur,
   initialInEur,
   initialDates,
+  livePrice,
   replaces,
   onSave,
   onCancel,
@@ -313,6 +316,8 @@ function PositionForm({
   initialAvgEur: number;
   initialInEur: boolean;
   initialDates: PurchaseDates;
+  /** Precio actual, en la divisa del activo. */
+  livePrice?: number;
   replaces: number;
   onSave: (p: { quantity: number; price: number; fxRate?: number; dates: string[] }) => Promise<void>;
   onCancel: () => void;
@@ -344,15 +349,18 @@ function PositionForm({
         await onSave({ quantity, ...toAssetPrice(avg, eur, fx), dates: datesOf(dates) });
       }}
     >
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="label" htmlFor="p-qty">
-            Cantidad
-          </label>
-          <input id="p-qty" data-autofocus inputMode="decimal" className="input tabular h-12 text-lg font-semibold" value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
-        <AvgPriceField id="p-avg" currency={currency} value={a} onChange={setA} inEur={eur} onInEurChange={setInEur} fx={fx} />
-      </div>
+      <QuantityField
+        id="p-qty"
+        autoFocus
+        quantity={q}
+        onQuantity={setQ}
+        avg={toNum(a)}
+        livePrice={livePrice != null ? livePrice * (eur ? fx! : 1) : undefined}
+        currency={eur ? "EUR" : currency}
+        priceField={
+          <AvgPriceField id="p-avg" currency={currency} value={a} onChange={setA} inEur={eur} onInEurChange={setInEur} fx={fx} />
+        }
+      />
       {eur && <p className="-mt-2 text-xs text-muted">{fxHint(currency, fx!)}</p>}
       <DateField id="p-date" label="Fechas de compra" value={dates} quantity={toNum(q) || undefined} onChange={setDates} />
       {replaces > 0 && (

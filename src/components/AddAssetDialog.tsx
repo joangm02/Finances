@@ -14,6 +14,7 @@ import { AssetAvatar } from "./AssetAvatar";
 import { IconArrowLeft, IconBolt, IconSearch } from "./icons";
 import { ChangePill, Modal, Notice, Spinner, focusFirst } from "./ui";
 import { AvgPriceField, fxHint, toAssetPrice } from "./AvgPriceField";
+import { QuantityField } from "./QuantityField";
 import { DateField, datesError, purchaseDates } from "./DateField";
 import { datesOf, splitQuantity, type PurchaseDates } from "@/lib/purchases";
 import { useFxRate } from "@/lib/client/hooks";
@@ -355,32 +356,27 @@ function DetailsStep({
               </button>
             </legend>
           )}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="label" htmlFor={`d-qty-${l.key}`}>
-                Cantidad
-              </label>
-              <input
-                id={`d-qty-${l.key}`}
-                data-autofocus={i === 0 ? true : undefined}
-                inputMode="decimal"
-                className="input tabular h-12 text-lg font-semibold"
-                placeholder="0"
-                value={l.quantity}
-                onChange={(e) => setLot(l.key, { quantity: e.target.value })}
+          <QuantityField
+            id={`d-qty-${l.key}`}
+            autoFocus={i === 0}
+            quantity={l.quantity}
+            onQuantity={(quantity) => setLot(l.key, { quantity })}
+            avg={toNum(l.price)}
+            livePrice={livePrice != null ? livePrice * (eur ? fx! : 1) : undefined}
+            currency={shownCurrency}
+            priceField={
+              <AvgPriceField
+                id={`d-avg-${l.key}`}
+                label={multi ? "Precio" : "Precio medio"}
+                currency={currency}
+                value={l.price}
+                onChange={(v) => setLot(l.key, { price: v })}
+                inEur={eur}
+                onInEurChange={setInEur}
+                fx={fx}
               />
-            </div>
-            <AvgPriceField
-              id={`d-avg-${l.key}`}
-              label={multi ? "Precio" : "Precio medio"}
-              currency={currency}
-              value={l.price}
-              onChange={(v) => setLot(l.key, { price: v })}
-              inEur={eur}
-              onInEurChange={setInEur}
-              fx={fx}
-            />
-          </div>
+            }
+          />
           <DateField
             id={`d-date-${l.key}`}
             label={multi ? "Fecha" : "Fechas de compra"}

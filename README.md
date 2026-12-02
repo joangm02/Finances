@@ -14,7 +14,9 @@ cartera.
 
 - **Añadir en dos pasos**: escribe el código, el nombre o el **ISIN** (`VUAA`, `Apple`, `Inditex`,
   `IE00BFMXXD54`, `bitcoin`…), elige el resultado y pon solo **cantidad y precio medio**. Ves al momento lo invertido, el valor de hoy y la
-  rentabilidad. En **Fechas de compra** eliges *Una fecha*, *Varias* o *No la sé*. Con *Varias* (p. ej.
+  rentabilidad. Si no sabes cuántas acciones tienes, en **Indica tu posición con** elige *Valor actual*
+  (valor de la posición ÷ precio actual, que se rellena con la cotización y puedes cambiar) o *Invertido*
+  (total aportado ÷ precio medio) y la app calcula las acciones. En **Fechas de compra** eliges *Una fecha*, *Varias* o *No la sé*. Con *Varias* (p. ej.
   si inviertes cada mes) pones la primera compra y **Cada mes** rellena una fecha al mes hasta hoy; puedes
   quitar o añadir fechas. La cantidad se reparte a partes iguales entre ellas, todas al precio medio.
   Si alguna compra fue a otro precio, **+ Añadir compra a otro precio**.
