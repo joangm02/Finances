@@ -60,3 +60,13 @@ describe("parseKey", () => {
     expect(parseKey("otro:x")).toBeNull();
   });
 });
+
+describe("exchangeLabel", () => {
+  it("traduce el sufijo de Yahoo a la bolsa", async () => {
+    const { exchangeLabel } = await import("./feed");
+    expect(exchangeLabel("VUAA.DE")).toBe("Xetra");
+    expect(exchangeLabel("SAN.MC")).toBe("Madrid");
+    expect(exchangeLabel("AAPL")).toBe("EE. UU.");
+    expect(exchangeLabel("BRK-B")).toBe("EE. UU.");
+  });
+});

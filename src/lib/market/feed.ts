@@ -1,6 +1,7 @@
 import { BASE_PATH } from "../config";
 import type { PricePoint } from "../types";
 import { fetchJson } from "./http";
+import { MIC_TO_YAHOO } from "./symbols";
 import type { History, Quote, SearchResult } from "./types";
 
 /**
@@ -56,6 +57,14 @@ export async function loadFeedHistory(symbol: string): Promise<History> {
   return { key: `yahoo:${symbol}`, currency: h.currency, points };
 }
 
+/** Nombre de la bolsa a partir del sufijo de Yahoo (.DE → Xetra; sin sufijo → EE. UU.). */
+export function exchangeLabel(symbol: string): string {
+  const dot = symbol.lastIndexOf(".");
+  if (dot < 0) return "EE. UU.";
+  const suffix = symbol.slice(dot);
+  return Object.values(MIC_TO_YAHOO).find((e) => e.suffix === suffix)?.label ?? suffix.slice(1);
+}
+
 /** Busca entre los tickers publicados (por símbolo o nombre). */
 export function searchFeed(index: FeedIndex, q: string): SearchResult[] {
   const needle = q.toLowerCase();
@@ -71,7 +80,7 @@ export function searchFeed(index: FeedIndex, q: string): SearchResult[] {
       name: x.name,
       type: /\b(ETF|UCITS|Index|Fund)\b/i.test(x.name) ? ("etf" as const) : ("stock" as const),
       currency: x.currency,
-      exchange: x.symbol.includes(".") ? x.symbol.split(".").pop() : undefined,
+      exchange: exchangeLabel(x.symbol),
       price: x.price,
       inFeed: true,
     }));
