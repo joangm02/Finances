@@ -7,15 +7,15 @@ import type { WealthPoint } from "@/lib/history";
 /** Evolución del patrimonio (área) frente al capital invertido (línea discontinua). */
 export function WealthChart({ data }: { data: WealthPoint[] }) {
   return (
-    <ResponsiveContainer width="100%" height={300}>
+    <ResponsiveContainer width="100%" height={280}>
       <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
         <defs>
           <linearGradient id="wealthFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--chart-value)" stopOpacity={0.28} />
+            <stop offset="0%" stopColor="var(--chart-value)" stopOpacity={0.35} />
             <stop offset="100%" stopColor="var(--chart-value)" stopOpacity={0} />
           </linearGradient>
         </defs>
-        <CartesianGrid stroke="var(--border)" vertical={false} />
+        <CartesianGrid stroke="var(--border)" strokeDasharray="3 6" vertical={false} />
         <XAxis
           dataKey="date"
           tickFormatter={(d: string) => shortDate(d).replace(/ \d{4}$/, "")}
@@ -33,7 +33,14 @@ export function WealthChart({ data }: { data: WealthPoint[] }) {
           domain={["auto", "auto"]}
         />
         <Tooltip
-          contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 }}
+          contentStyle={{
+            background: "var(--surface)",
+            border: "1px solid var(--border)",
+            borderRadius: 12,
+            fontSize: 12,
+            boxShadow: "var(--shadow)",
+          }}
+          cursor={{ stroke: "var(--chart-value)", strokeOpacity: 0.3 }}
           labelFormatter={(d) => shortDate(String(d))}
           formatter={(v, name) => [money(Number(v)), name === "value" ? "Patrimonio" : "Invertido"]}
         />
@@ -41,8 +48,9 @@ export function WealthChart({ data }: { data: WealthPoint[] }) {
           type="monotone"
           dataKey="value"
           stroke="var(--chart-value)"
-          strokeWidth={2}
+          strokeWidth={2.5}
           fill="url(#wealthFill)"
+          activeDot={{ r: 5, strokeWidth: 2, stroke: "var(--surface)" }}
           isAnimationActive={false}
         />
         <Line

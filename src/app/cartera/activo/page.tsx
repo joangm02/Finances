@@ -5,12 +5,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { PriceChart } from "@/components/PriceChart";
 import { TransactionForm } from "@/components/TransactionForm";
-import { Badge, Modal, Notice, Segmented, Skeleton, Spinner } from "@/components/ui";
+import { AssetAvatar } from "@/components/AssetAvatar";
+import { IconArrowLeft, IconChevronRight } from "@/components/icons";
+import { Badge, ChangePill, Modal, Notice, Segmented, Skeleton, Spinner } from "@/components/ui";
 import { usePortfolio } from "@/lib/client/hooks";
 import { RANGES, rangeStart, today, type RangeKey } from "@/lib/dates";
 import { money, pct, price, qty, shortDate, signClass } from "@/lib/format";
 import { sortTransactions } from "@/lib/portfolio";
-import { addTransaction, deleteAsset, deleteTransaction, updateAsset, updateTransaction } from "@/lib/repo";
+import { addTransaction, deleteAsset, deleteTransaction, setPosition, updateAsset, updateTransaction } from "@/lib/repo";
 import { ASSET_TYPE_LABEL, type AssetType, type Transaction } from "@/lib/types";
 
 /** /cartera/activo?id=… (los ids viven solo en el navegador, así que no hay rutas estáticas por activo). */
@@ -32,6 +34,7 @@ function AssetPage() {
     [transactions, id],
   );
   const [range, setRange] = useState<RangeKey>("1A");
+  const [editingPosition, setEditingPosition] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [editingAsset, setEditingAsset] = useState(false);
@@ -43,12 +46,12 @@ function AssetPage() {
     return all.filter((p) => p.date >= from);
   }, [history.prices, id, range]);
 
-  if (!loaded) return <Skeleton className="h-64 w-full" />;
+  if (!loaded) return <Skeleton className="h-64 w-full rounded-3xl" />;
   if (!row) {
     return (
       <div className="space-y-3">
         <Notice>Este activo no existe en este dispositivo.</Notice>
-        <Link href="/cartera" className="text-sm text-accent hover:underline">
+        <Link href="/cartera" className="text-sm font-medium text-accent hover:underline">
           ← Volver a la cartera
         </Link>
       </div>
@@ -58,56 +61,64 @@ function AssetPage() {
   const { asset } = row;
   const quote = live.quotes[asset.id];
   const historyError = history.errors.find((e) => e.id === asset.id)?.error;
+  const datedTx = txs.length === 1 && !txs[0]!.undated ? txs[0]!.date : undefined;
 
   return (
     <div className="space-y-5">
-      <Link href="/cartera" className="text-sm text-muted hover:text-text">
-        ← Cartera
+      <Link href="/cartera" className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-text">
+        <IconArrowLeft width={16} height={16} /> Cartera
       </Link>
 
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-            {asset.symbol} <Badge>{ASSET_TYPE_LABEL[asset.type]}</Badge>
-          </h1>
-          <p className="text-sm text-muted">
-            {asset.name} · {asset.providerId}
-            {asset.isin ? ` · ${asset.isin}` : ""} · {asset.currency}
-          </p>
+      <section className="card p-5">
+        <div className="flex items-center gap-4">
+          <AssetAvatar symbol={asset.symbol} logo={asset.logo} type={asset.type} size={52} />
+          <div className="min-w-0 flex-1">
+            <h1 className="flex items-center gap-2 text-xl font-extrabold tracking-tight">
+              {asset.symbol} <Badge>{ASSET_TYPE_LABEL[asset.type]}</Badge>
+            </h1>
+            <p className="truncate text-sm text-muted">
+              {asset.name} · {asset.providerId}
+            </p>
+          </div>
+          <div className="tabular text-right">
+            {row.price != null ? (
+              <>
+                <p className="text-xl font-extrabold">{price(row.price, asset.currency)}</p>
+                {quote?.changePct != null && <ChangePill x={quote.changePct / 100}>{pct(quote.changePct / 100)} hoy</ChangePill>}
+              </>
+            ) : live.isLoading ? (
+              <Spinner />
+            ) : (
+              <p className="text-sm text-muted">{live.errors[asset.id] ?? "Sin precio"}</p>
+            )}
+          </div>
         </div>
-        <div className="tabular text-right">
-          {row.price != null ? (
-            <>
-              <p className="text-2xl font-semibold">{price(row.price, asset.currency)}</p>
-              {quote?.changePct != null && (
-                <p className={`text-sm ${signClass(quote.changePct)}`}>{pct(quote.changePct / 100)} hoy</p>
-              )}
-            </>
-          ) : live.isLoading ? (
-            <Spinner />
-          ) : (
-            <p className="text-sm text-loss">{live.errors[asset.id] ?? "Sin cotización"}</p>
-          )}
+
+        <dl className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Stat label="Valor" value={money(row.valueBase)} />
+          <Stat
+            label="Rentabilidad"
+            value={money(row.unrealizedBase, undefined, { sign: true })}
+            pill={row.unrealizedPct}
+            tone={row.unrealizedBase}
+          />
+          <Stat label="Cantidad" value={qty(row.quantity)} />
+          <Stat label="Precio medio" value={price(row.avgPrice, asset.currency)} />
+        </dl>
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" className="btn-primary" onClick={() => setEditingPosition(true)}>
+            Editar posición
+          </button>
+          <button type="button" className="btn-ghost" onClick={() => setEditingAsset(true)}>
+            Editar datos
+          </button>
         </div>
-      </div>
+      </section>
 
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <Stat label="Cantidad" value={qty(row.quantity)} />
-        <Stat label="Precio medio" value={price(row.avgPrice, asset.currency)} />
-        <Stat label="Valor" value={money(row.valueBase)} />
-        <Stat label="Coste" value={money(row.costBase)} />
-        <Stat
-          label="Plusvalía latente"
-          value={money(row.unrealizedBase, undefined, { sign: true })}
-          sub={pct(row.unrealizedPct)}
-          tone={row.unrealizedBase}
-        />
-        <Stat label="Realizada" value={money(row.realizedBase, undefined, { sign: true })} tone={row.realizedBase} />
-      </dl>
-
-      <section className="card p-4">
+      <section className="card p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">Cotización</h2>
+          <h2 className="text-sm font-bold">Cotización</h2>
           <Segmented label="Rango" value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r.key, label: r.label }))} />
         </div>
         {historyError ? (
@@ -117,44 +128,42 @@ function AssetPage() {
         ) : history.isLoading ? (
           <Skeleton className="h-60 w-full" />
         ) : (
-          <p className="py-10 text-center text-sm text-muted">Sin datos históricos para este rango.</p>
+          <p className="py-10 text-center text-sm text-muted">Sin datos históricos todavía.</p>
         )}
       </section>
 
-      <section className="card">
-        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-          <h2 className="text-sm font-semibold">Movimientos ({txs.length})</h2>
-          <button type="button" className="btn-primary" onClick={() => setAdding(true)}>
-            + Movimiento
-          </button>
-        </div>
-        {txs.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-muted">Sin movimientos.</p>
-        ) : (
+      <details className="card group">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-sm font-bold">
+          <span>
+            Compras y ventas <span className="font-normal text-muted">({txs.length})</span>
+          </span>
+          <IconChevronRight width={16} height={16} className="text-muted transition group-open:rotate-90" />
+        </summary>
+        <div className="border-t border-border">
           <ul className="tabular divide-y divide-border text-sm">
             {txs.map((t) => (
-              <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+              <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
                 <div className="min-w-0">
                   <p>
-                    <span className={t.side === "buy" ? "text-gain" : "text-loss"}>
+                    <span className={`font-semibold ${t.side === "buy" ? "text-gain" : "text-loss"}`}>
                       {t.side === "buy" ? "Compra" : "Venta"}
                     </span>{" "}
                     · {qty(t.quantity)} × {price(t.price, asset.currency)}
                   </p>
                   <p className="text-xs text-muted">
-                    {shortDate(t.date)}
+                    {t.undated ? "Sin fecha" : shortDate(t.date)}
                     {t.fee ? ` · comisión ${price(t.fee, asset.currency)}` : ""}
                     {t.note ? ` · ${t.note}` : ""}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="font-medium">{price(t.quantity * t.price, asset.currency)}</span>
-                  <button type="button" className="text-xs text-accent hover:underline" onClick={() => setEditingTx(t)}>
+                  <span className="font-semibold">{price(t.quantity * t.price, asset.currency)}</span>
+                  <button type="button" className="text-xs font-medium text-accent hover:underline" onClick={() => setEditingTx(t)}>
                     Editar
                   </button>
                   <button
                     type="button"
-                    className="text-xs text-loss hover:underline"
+                    className="text-xs font-medium text-loss hover:underline"
                     onClick={() => {
                       if (confirm("¿Eliminar este movimiento?")) void deleteTransaction(t.id);
                     }}
@@ -165,27 +174,41 @@ function AssetPage() {
               </li>
             ))}
           </ul>
-        )}
-      </section>
+          <div className="flex flex-wrap gap-2 border-t border-border px-5 py-4">
+            <button type="button" className="btn-ghost" onClick={() => setAdding(true)}>
+              + Compra o venta
+            </button>
+            <button
+              type="button"
+              className="btn-danger ml-auto"
+              onClick={async () => {
+                if (!confirm(`¿Eliminar ${asset.symbol} y todos sus movimientos? No se puede deshacer.`)) return;
+                await deleteAsset(asset.id);
+                router.push("/cartera");
+              }}
+            >
+              Eliminar activo
+            </button>
+          </div>
+        </div>
+      </details>
 
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn-ghost" onClick={() => setEditingAsset(true)}>
-          Editar activo
-        </button>
-        <button
-          type="button"
-          className="btn-danger"
-          onClick={async () => {
-            if (!confirm(`¿Eliminar ${asset.symbol} y sus ${txs.length} movimientos? No se puede deshacer.`)) return;
-            await deleteAsset(asset.id);
-            router.push("/cartera");
+      <Modal open={editingPosition} onClose={() => setEditingPosition(false)} title={`Editar ${asset.symbol}`}>
+        <PositionForm
+          key={String(editingPosition)}
+          currency={asset.currency}
+          initialQty={row.quantity}
+          initialAvg={row.avgPrice}
+          replaces={txs.length > 1 ? txs.length : 0}
+          onCancel={() => setEditingPosition(false)}
+          onSave={async (p) => {
+            await setPosition(asset.id, { ...p, date: datedTx });
+            setEditingPosition(false);
           }}
-        >
-          Eliminar activo
-        </button>
-      </div>
+        />
+      </Modal>
 
-      <Modal open={adding} onClose={() => setAdding(false)} title={`Nuevo movimiento · ${asset.symbol}`}>
+      <Modal open={adding} onClose={() => setAdding(false)} title={`Compra o venta · ${asset.symbol}`}>
         <TransactionForm
           currency={asset.currency}
           initial={row.price != null ? { price: String(row.price) } : undefined}
@@ -224,7 +247,7 @@ function AssetPage() {
         )}
       </Modal>
 
-      <Modal open={editingAsset} onClose={() => setEditingAsset(false)} title="Editar activo">
+      <Modal open={editingAsset} onClose={() => setEditingAsset(false)} title="Editar datos">
         <EditAssetForm
           initial={{ name: asset.name, symbol: asset.symbol, type: asset.type, isin: asset.isin ?? "" }}
           onCancel={() => setEditingAsset(false)}
@@ -238,13 +261,74 @@ function AssetPage() {
   );
 }
 
-function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: number }) {
+function PositionForm({
+  currency,
+  initialQty,
+  initialAvg,
+  replaces,
+  onSave,
+  onCancel,
+}: {
+  currency: string;
+  initialQty: number;
+  initialAvg: number;
+  replaces: number;
+  onSave: (p: { quantity: number; price: number }) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const fmt = (n: number) => (n ? String(Math.round(n * 1e6) / 1e6).replace(".", ",") : "");
+  const [q, setQ] = useState(fmt(initialQty));
+  const [a, setA] = useState(fmt(initialAvg));
+  const [error, setError] = useState<string | null>(null);
+  const toNum = (s: string) => Number(s.replace(/\s/g, "").replace(",", "."));
   return (
-    <div className="card px-3 py-2.5">
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className={`tabular mt-0.5 font-medium ${tone != null ? signClass(tone) : ""}`}>
+    <form
+      className="space-y-4"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const quantity = toNum(q);
+        const avg = toNum(a);
+        if (!(quantity > 0 && avg > 0)) return setError("Indica una cantidad y un precio medio mayores que 0");
+        await onSave({ quantity, price: avg });
+      }}
+    >
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="label" htmlFor="p-qty">
+            Cantidad
+          </label>
+          <input id="p-qty" data-autofocus inputMode="decimal" className="input tabular h-12 text-lg font-semibold" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <div>
+          <label className="label" htmlFor="p-avg">
+            Precio medio ({currency})
+          </label>
+          <input id="p-avg" inputMode="decimal" className="input tabular h-12 text-lg font-semibold" value={a} onChange={(e) => setA(e.target.value)} />
+        </div>
+      </div>
+      {replaces > 0 && (
+        <Notice>Tus {replaces} compras y ventas se sustituirán por esta posición única.</Notice>
+      )}
+      {error && <Notice tone="error">{error}</Notice>}
+      <div className="flex justify-end gap-2">
+        <button type="button" className="btn-ghost" onClick={onCancel}>
+          Cancelar
+        </button>
+        <button type="submit" className="btn-primary">
+          Guardar
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function Stat({ label, value, pill, tone }: { label: string; value: string; pill?: number; tone?: number }) {
+  return (
+    <div className="rounded-2xl bg-surface-2 px-3 py-2.5">
+      <dt className="text-[11px] font-medium text-muted">{label}</dt>
+      <dd className={`tabular mt-0.5 flex flex-wrap items-center gap-1.5 font-bold ${tone != null ? signClass(tone) : ""}`}>
         {value}
-        {sub && <span className="ml-1 text-xs">{sub}</span>}
+        {pill != null && <ChangePill x={pill} />}
       </dd>
     </div>
   );

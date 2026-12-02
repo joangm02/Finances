@@ -1,34 +1,46 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #f6f7f9;
+  --bg: #f4f5fb;
   --surface: #ffffff;
-  --surface-2: #f0f2f5;
-  --border: #e2e5ea;
-  --text: #14171c;
-  --muted: #5d6672;
-  --accent: #2f5bd3;
-  --accent-soft: #e6ecfb;
-  --gain: #12805c;
-  --loss: #c0362c;
-  --chart-value: #2f5bd3;
-  --chart-invested: #8a94a3;
+  --surface-2: #f0f2f9;
+  --border: #e4e7f0;
+  --text: #0f1222;
+  --muted: #646b80;
+  --accent: #5b5bf0;
+  --accent-2: #a855f7;
+  --accent-soft: #ecebff;
+  --gain: #0f9f6a;
+  --gain-soft: #e3f7ee;
+  --loss: #e5484d;
+  --loss-soft: #fdecec;
+  --chart-value: #5b5bf0;
+  --chart-invested: #9aa1b5;
+  --shadow: 0 1px 2px rgb(15 18 34 / 0.04), 0 8px 24px -12px rgb(15 18 34 / 0.12);
+  --glow: radial-gradient(60rem 30rem at 15% -10%, rgb(91 91 240 / 0.12), transparent 60%),
+    radial-gradient(40rem 24rem at 95% 0%, rgb(168 85 247 / 0.1), transparent 60%);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0e1116;
-    --surface: #161a21;
-    --surface-2: #1d222b;
-    --border: #2a303b;
-    --text: #e7eaee;
-    --muted: #97a0ad;
-    --accent: #7c9cf5;
-    --accent-soft: #1f2a46;
-    --gain: #3fbf8f;
-    --loss: #f0736a;
-    --chart-value: #7c9cf5;
-    --chart-invested: #7d8796;
+    --bg: #0a0c13;
+    --surface: #12151f;
+    --surface-2: #1a1e2b;
+    --border: #242938;
+    --text: #eef0f6;
+    --muted: #9aa1b5;
+    --accent: #8b8cff;
+    --accent-2: #c084fc;
+    --accent-soft: #23234a;
+    --gain: #34d399;
+    --gain-soft: #10291f;
+    --loss: #fb7185;
+    --loss-soft: #2d1519;
+    --chart-value: #8b8cff;
+    --chart-invested: #6f7790;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -16px rgb(0 0 0 / 0.6);
+    --glow: radial-gradient(60rem 30rem at 15% -10%, rgb(139 140 255 / 0.14), transparent 60%),
+      radial-gradient(40rem 24rem at 95% 0%, rgb(192 132 252 / 0.1), transparent 60%);
   }
 }
 
@@ -40,18 +52,23 @@
   --color-text: var(--text);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
   --color-accent-soft: var(--accent-soft);
   --color-gain: var(--gain);
+  --color-gain-soft: var(--gain-soft);
   --color-loss: var(--loss);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-loss-soft: var(--loss-soft);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 html {
   color-scheme: light dark;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
-  background: var(--bg);
+  background: var(--glow), var(--bg);
+  background-attachment: fixed;
   color: var(--text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -61,24 +78,34 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Degradado de la tarjeta de patrimonio: igual en claro y oscuro, texto blanco. */
+.hero-gradient {
+  background:
+    radial-gradient(28rem 16rem at 100% 0%, rgb(255 255 255 / 0.18), transparent 60%),
+    linear-gradient(135deg, #4338ca 0%, #6d28d9 55%, #a21caf 100%);
+}
+
 @utility card {
-  @apply rounded-xl border border-border bg-surface;
+  @apply rounded-2xl border border-border bg-surface shadow-[var(--shadow)];
 }
 @utility btn {
-  @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-accent text-white hover:opacity-90;
+  @apply btn bg-gradient-to-r from-accent to-accent-2 text-white shadow-sm hover:brightness-110;
 }
 @utility btn-ghost {
   @apply btn border border-border bg-surface hover:bg-surface-2;
 }
 @utility btn-danger {
-  @apply btn border border-border bg-surface text-loss hover:bg-surface-2;
+  @apply btn border border-border bg-surface text-loss hover:bg-loss-soft;
 }
 @utility input {
-  @apply w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft;
+  @apply w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-4 focus:ring-accent-soft;
 }
 @utility label {
-  @apply mb-1 block text-xs font-medium text-muted;
+  @apply mb-1.5 block text-xs font-medium text-muted;
+}
+@utility pill {
+  @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold;
 }

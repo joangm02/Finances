@@ -1,66 +1,32 @@
 "use client";
 
-import { useState } from "react";
-import { fetchQuotes } from "@/lib/client/api";
-import { yahooLookupUrl } from "@/lib/config";
-import { NOT_IN_FEED } from "@/lib/market";
-import { price as fmtPrice } from "@/lib/format";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { fetchQuotes, fetchSearch } from "@/lib/client/api";
+import { activatePricesUrl, yahooLookupUrl } from "@/lib/config";
+import { today } from "@/lib/dates";
+import { money, pct, price as fmtPrice } from "@/lib/format";
 import type { SearchResult } from "@/lib/market/types";
 import { createAsset } from "@/lib/repo";
-import { assetInput, firstError, type TransactionInput } from "@/lib/schemas";
-import { BASE_CURRENCY, type AssetType, type Provider } from "@/lib/types";
-import { AssetSearch } from "./AssetSearch";
-import { TickerListHelp } from "./TickerListHelp";
-import { emptyDraft, parseDraft, TxFields, type TxDraft } from "./TransactionForm";
-import { Modal, Notice, Segmented, Spinner } from "./ui";
+import { assetInput, firstError } from "@/lib/schemas";
+import { ASSET_TYPE_LABEL, BASE_CURRENCY, type AssetType } from "@/lib/types";
+import { AssetAvatar } from "./AssetAvatar";
+import { IconArrowLeft, IconBolt, IconSearch } from "./icons";
+import { ChangePill, Modal, Notice, Spinner, focusFirst } from "./ui";
 
-type Mode = "position" | "purchases";
+type Step = "search" | "manual" | "details" | "activate";
 
-interface AssetDraft {
-  provider: Provider;
-  providerId: string;
-  symbol: string;
-  name: string;
-  type: AssetType;
-  currency: string;
-  isin: string;
-}
-
-const blankAsset: AssetDraft = {
-  provider: "yahoo",
-  providerId: "",
-  symbol: "",
-  name: "",
-  type: "stock",
-  currency: BASE_CURRENCY,
-  isin: "",
-};
+/** Acepta coma decimal ("12,5"). */
+const toNum = (s: string) => Number(s.replace(/\s/g, "").replace(",", "."));
 
 export function AddAssetDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [step, setStep] = useState<"search" | "details">("search");
-  const [asset, setAsset] = useState<AssetDraft>(blankAsset);
-  const [manual, setManual] = useState(false);
-  const [livePrice, setLivePrice] = useState<{
-    loading: boolean;
-    price?: number;
-    error?: string;
-    notInFeed?: boolean;
-  }>({ loading: false });
-  const [mode, setMode] = useState<Mode>("position");
-  const [position, setPosition] = useState<TxDraft>(() => emptyDraft());
-  const [purchases, setPurchases] = useState<TxDraft[]>(() => [emptyDraft()]);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
+  const [step, setStep] = useState<Step>("search");
+  const [picked, setPicked] = useState<SearchResult | null>(null);
+  const [livePrice, setLivePrice] = useState<number | undefined>();
   const reset = () => {
     setStep("search");
-    setAsset(blankAsset);
-    setManual(false);
-    setLivePrice({ loading: false });
-    setMode("position");
-    setPosition(emptyDraft());
-    setPurchases([emptyDraft()]);
-    setError(null);
+    setPicked(null);
+    setLivePrice(undefined);
   };
   const close = () => {
     reset();
@@ -68,315 +34,387 @@ export function AddAssetDialog({ open, onClose }: { open: boolean; onClose: () =
   };
 
   async function pick(r: SearchResult) {
-    const draft: AssetDraft = {
-      provider: r.provider,
-      providerId: r.providerId,
-      symbol: r.symbol,
-      name: r.name,
-      type: r.type,
-      currency: r.currency ?? BASE_CURRENCY,
-      isin: "",
-    };
-    setAsset(draft);
-    setManual(false);
+    setPicked(r);
+    setLivePrice(r.price);
     setStep("details");
-    await loadQuote(draft);
-  }
-
-  /** Consulta la cotización para conocer la divisa real y mostrar el precio actual. */
-  async function loadQuote(draft: AssetDraft) {
-    setLivePrice({ loading: true });
-    const key = `${draft.provider}:${draft.providerId}`;
-    try {
-      const { quotes, errors } = await fetchQuotes([key]);
+    if (r.price == null && (r.provider === "coingecko" || r.inFeed)) {
+      const key = `${r.provider}:${r.providerId}`;
+      const { quotes } = await fetchQuotes([key]).catch(() => ({ quotes: {} as Record<string, never> }));
       const q = quotes[key];
-      if (!q) {
-        const error = errors[key] ?? "Sin cotización";
-        return setLivePrice({ loading: false, error, notInFeed: error === NOT_IN_FEED });
-      }
-      setAsset((a) => ({ ...a, currency: q.currency, name: a.name || q.name || "" }));
-      setLivePrice({ loading: false, price: q.price });
-    } catch (e) {
-      setLivePrice({ loading: false, error: e instanceof Error ? e.message : "Sin cotización" });
+      if (q) setLivePrice(q.price);
     }
   }
+
+  // Al cambiar de paso, el foco va al primer campo marcado (cantidad, búsqueda…).
+  useEffect(() => {
+    const d = document.querySelector("dialog[open]");
+    if (open && d) focusFirst(d);
+  }, [step, open]);
+
+  const title =
+    step === "search" ? "Añadir activo" : step === "manual" ? "Símbolo manual" : step === "activate" ? "¡Guardado!" : "Tu posición";
+
+  return (
+    <Modal open={open} onClose={close} title={title}>
+      {step === "search" && <SearchStep onPick={pick} onManual={() => setStep("manual")} />}
+      {step === "manual" && <ManualStep onBack={reset} onNext={pick} />}
+      {step === "details" && picked && (
+        <DetailsStep
+          asset={picked}
+          livePrice={livePrice}
+          onBack={reset}
+          onSaved={() => (picked.provider === "yahoo" && !picked.inFeed ? setStep("activate") : close())}
+        />
+      )}
+      {step === "activate" && picked && <ActivateStep symbol={picked.providerId} onDone={close} />}
+    </Modal>
+  );
+}
+
+function SearchStep({ onPick, onManual }: { onPick: (r: SearchResult) => void; onManual: () => void }) {
+  const [text, setText] = useState("");
+  const [q, setQ] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setQ(text.trim()), 300);
+    return () => clearTimeout(t);
+  }, [text]);
+
+  const search = useQuery({
+    queryKey: ["search", q.toLowerCase()],
+    queryFn: () => fetchSearch(q),
+    enabled: q.length >= 2,
+    staleTime: 60 * 60_000,
+  });
+  const results = search.data ?? [];
+  const groups: { title: string; items: SearchResult[] }[] = [
+    { title: "Con precio al momento", items: results.filter((r) => r.provider === "yahoo" && r.inFeed) },
+    { title: "Acciones y ETFs", items: results.filter((r) => r.provider === "yahoo" && !r.inFeed) },
+    { title: "Cripto", items: results.filter((r) => r.provider === "coingecko") },
+  ].filter((g) => g.items.length);
+
+  return (
+    <div className="space-y-4">
+      <label className="relative block">
+        <span className="sr-only">Buscar activo</span>
+        <IconSearch className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+        <input
+          data-autofocus
+          className="input h-12 pl-11 text-base"
+          placeholder="Código o nombre: VUAA, VWCE, Apple, bitcoin…"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+        />
+        {search.isFetching && <Spinner className="absolute right-4 top-1/2 -translate-y-1/2 text-muted" />}
+      </label>
+
+      {search.error && <Notice tone="error">{search.error.message}</Notice>}
+      {q.length >= 2 && search.data && results.length === 0 && (
+        <Notice>No encuentro “{q}”. Prueba con el código (ticker) o introduce el símbolo manualmente.</Notice>
+      )}
+      {q.length < 2 && (
+        <p className="px-1 text-sm text-muted">
+          Escribe el código de tu ETF o acción (p. ej. <b>VUAA</b>, <b>IWDA</b>, <b>SAN</b>) o el nombre de una cripto.
+        </p>
+      )}
+
+      {groups.map((g) => (
+        <div key={g.title}>
+          <p className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted">{g.title}</p>
+          <ul className="overflow-hidden rounded-2xl border border-border">
+            {g.items.map((r) => (
+              <li key={`${r.provider}:${r.providerId}`} className="border-b border-border last:border-0">
+                <button
+                  type="button"
+                  onClick={() => onPick(r)}
+                  className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-surface-2"
+                >
+                  <AssetAvatar symbol={r.symbol} logo={r.logo} type={r.type} size={36} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">{r.name}</span>
+                    <span className="block truncate text-xs text-muted">
+                      {r.providerId}
+                      {r.exchange ? ` · ${r.exchange}` : ""}
+                      {r.currency ? ` · ${r.currency}` : ""} · {ASSET_TYPE_LABEL[r.type]}
+                    </span>
+                  </span>
+                  {r.price != null && r.currency ? (
+                    <span className="tabular shrink-0 text-sm font-semibold">{fmtPrice(r.price, r.currency)}</span>
+                  ) : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+
+      <button type="button" className="px-1 text-sm font-medium text-accent hover:underline" onClick={onManual}>
+        ¿No aparece? Introducir el símbolo de Yahoo Finance
+      </button>
+    </div>
+  );
+}
+
+function ManualStep({ onBack, onNext }: { onBack: () => void; onNext: (r: SearchResult) => void }) {
+  const [symbol, setSymbol] = useState("");
+  const [name, setName] = useState("");
+  const [currency, setCurrency] = useState(BASE_CURRENCY);
+  const [type, setType] = useState<AssetType>("etf");
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const s = symbol.trim().toUpperCase();
+        if (!s) return;
+        onNext({
+          provider: "yahoo",
+          providerId: s,
+          symbol: s.split(".")[0] ?? s,
+          name: name.trim() || s,
+          type,
+          currency,
+        });
+      }}
+    >
+      <div>
+        <label className="label" htmlFor="m-symbol">
+          Símbolo de Yahoo Finance
+        </label>
+        <input
+          id="m-symbol"
+          data-autofocus
+          className="input uppercase"
+          placeholder="p. ej. VUAA.DE, SAN.MC, AAPL"
+          value={symbol}
+          onChange={(e) => setSymbol(e.target.value)}
+        />
+        <a
+          href={yahooLookupUrl(symbol || name)}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-1.5 inline-block text-xs font-medium text-accent hover:underline"
+        >
+          Buscar el símbolo en Yahoo Finance ↗
+        </a>
+      </div>
+      <div>
+        <label className="label" htmlFor="m-name">
+          Nombre (opcional)
+        </label>
+        <input id="m-name" className="input" value={name} onChange={(e) => setName(e.target.value)} />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="label" htmlFor="m-cur">
+            Divisa
+          </label>
+          <select id="m-cur" className="input" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+            {["EUR", "USD", "GBP", "CHF", "DKK", "SEK", "NOK", "JPY", "CAD"].map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="m-type">
+            Tipo
+          </label>
+          <select id="m-type" className="input" value={type} onChange={(e) => setType(e.target.value as AssetType)}>
+            <option value="etf">ETF</option>
+            <option value="stock">Acción</option>
+          </select>
+        </div>
+      </div>
+      <div className="flex justify-between pt-2">
+        <button type="button" className="btn-ghost" onClick={onBack}>
+          <IconArrowLeft width={16} height={16} /> Buscar
+        </button>
+        <button type="submit" className="btn-primary" disabled={!symbol.trim()}>
+          Continuar
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function DetailsStep({
+  asset,
+  livePrice,
+  onBack,
+  onSaved,
+}: {
+  asset: SearchResult;
+  livePrice?: number;
+  onBack: () => void;
+  onSaved: () => void;
+}) {
+  const currency = asset.currency ?? BASE_CURRENCY;
+  const [quantity, setQuantity] = useState("");
+  const [avg, setAvg] = useState("");
+  const [withDate, setWithDate] = useState(false);
+  const [date, setDate] = useState(today());
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const qn = toNum(quantity);
+  const an = toNum(avg);
+  const valid = qn > 0 && an > 0;
+  const invested = valid ? qn * an : 0;
+  const value = valid && livePrice != null ? qn * livePrice : null;
 
   async function save() {
-    const parsedAsset = assetInput.safeParse(asset);
-    if (!parsedAsset.success) return setError(firstError(parsedAsset.error));
-    const drafts = mode === "position" ? [position] : purchases;
-    const txs: TransactionInput[] = [];
-    for (const [i, d] of drafts.entries()) {
-      const r = parseDraft({ ...d, side: "buy" });
-      if (!r.success) {
-        return setError(mode === "purchases" ? `Compra ${i + 1}: ${firstError(r.error)}` : firstError(r.error));
-      }
-      txs.push(r.data);
-    }
+    if (!valid) return setError("Indica una cantidad y un precio medio mayores que 0");
+    const parsed = assetInput.safeParse({
+      provider: asset.provider,
+      providerId: asset.providerId,
+      symbol: asset.symbol,
+      name: asset.name,
+      type: asset.type,
+      currency,
+    });
+    if (!parsed.success) return setError(firstError(parsed.error));
     setBusy(true);
     try {
-      await createAsset(parsedAsset.data, txs);
-      close();
+      await createAsset({ ...parsed.data, logo: asset.logo }, [
+        {
+          side: "buy",
+          quantity: qn,
+          price: an,
+          fee: 0,
+          date: withDate ? date : today(),
+          undated: !withDate,
+        },
+      ]);
+      onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se ha podido guardar");
-    } finally {
       setBusy(false);
     }
   }
 
-  const set = (patch: Partial<AssetDraft>) => setAsset((a) => ({ ...a, ...patch }));
-
   return (
-    <Modal open={open} onClose={close} title="Añadir activo" wide>
-      {step === "search" ? (
-        <div className="space-y-4">
-          <AssetSearch onPick={pick} />
-          <button
-            type="button"
-            className="text-sm text-accent hover:underline"
-            onClick={() => {
-              setManual(true);
-              setStep("details");
-            }}
-          >
-            ¿No aparece? Introducir el símbolo manualmente
-          </button>
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
+        <AssetAvatar symbol={asset.symbol} logo={asset.logo} type={asset.type} size={44} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold">{asset.name}</p>
+          <p className="truncate text-xs text-muted">
+            {asset.providerId}
+            {asset.exchange ? ` · ${asset.exchange}` : ""} · {currency}
+          </p>
+        </div>
+        {livePrice != null && (
+          <div className="tabular text-right">
+            <p className="text-[11px] text-muted">Ahora</p>
+            <p className="text-sm font-bold">{fmtPrice(livePrice, currency)}</p>
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="label" htmlFor="d-qty">
+            Cantidad
+          </label>
+          <input
+            id="d-qty"
+            data-autofocus
+            inputMode="decimal"
+            className="input tabular h-12 text-lg font-semibold"
+            placeholder="0"
+            value={quantity}
+            onChange={(e) => setQuantity(e.target.value)}
+          />
+        </div>
+        <div>
+          <label className="label" htmlFor="d-avg">
+            Precio medio ({currency})
+          </label>
+          <input
+            id="d-avg"
+            inputMode="decimal"
+            className="input tabular h-12 text-lg font-semibold"
+            placeholder="0,00"
+            value={avg}
+            onChange={(e) => setAvg(e.target.value)}
+          />
+        </div>
+      </div>
+
+      {valid && (
+        <div className="grid grid-cols-3 gap-2 rounded-2xl border border-border p-3 text-center">
+          <div>
+            <p className="text-[11px] text-muted">Invertido</p>
+            <p className="tabular text-sm font-bold">{money(invested, currency)}</p>
+          </div>
+          <div>
+            <p className="text-[11px] text-muted">Valor hoy</p>
+            <p className="tabular text-sm font-bold">{value != null ? money(value, currency) : "—"}</p>
+          </div>
+          <div>
+            <p className="text-[11px] text-muted">Rentabilidad</p>
+            {value != null ? (
+              <ChangePill x={(value - invested) / invested}>{pct((value - invested) / invested)}</ChangePill>
+            ) : (
+              <p className="text-sm">—</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {withDate ? (
+        <div>
+          <label className="label" htmlFor="d-date">
+            Fecha de compra
+          </label>
+          <input id="d-date" type="date" className="input" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
       ) : (
-        <form
-          className="space-y-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          <section className="space-y-3">
-            {!manual && (
-              <div className="flex items-start justify-between gap-3 rounded-lg bg-surface-2 px-3 py-2.5">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{asset.name}</p>
-                  <p className="text-xs text-muted">
-                    {asset.providerId} · {asset.currency}
-                  </p>
-                </div>
-                <div className="shrink-0 text-right text-sm">
-                  {livePrice.loading && <Spinner />}
-                  {livePrice.price != null && (
-                    <span className="tabular">
-                      <span className="block text-xs text-muted">Precio actual</span>
-                      {fmtPrice(livePrice.price, asset.currency)}
-                    </span>
-                  )}
-                  {livePrice.error && <span className="text-xs text-loss">{livePrice.error}</span>}
-                </div>
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-3">
-              {manual && (
-                <>
-                  <div>
-                    <label className="label" htmlFor="a-provider">
-                      Fuente de precios
-                    </label>
-                    <select
-                      id="a-provider"
-                      className="input"
-                      value={asset.provider}
-                      onChange={(e) => {
-                        const provider = e.target.value as Provider;
-                        set(
-                          provider === "coingecko"
-                            ? { provider, type: "crypto", currency: BASE_CURRENCY }
-                            : { provider, type: "stock" },
-                        );
-                      }}
-                    >
-                      <option value="yahoo">Yahoo Finance (acciones/ETFs)</option>
-                      <option value="coingecko">CoinGecko (cripto)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="label" htmlFor="a-pid">
-                      {asset.provider === "yahoo" ? "Símbolo de Yahoo" : "Id de CoinGecko"}
-                    </label>
-                    <input
-                      id="a-pid"
-                      className="input"
-                      placeholder={asset.provider === "yahoo" ? "p. ej. SAN.MC, VWCE.DE" : "p. ej. bitcoin"}
-                      value={asset.providerId}
-                      onChange={(e) => set({ providerId: e.target.value.trim() })}
-                      onBlur={() => {
-                        if (!asset.providerId) return;
-                        if (!asset.symbol) set({ symbol: asset.providerId.split(".")[0]!.toUpperCase() });
-                        void loadQuote(asset);
-                      }}
-                    />
-                    {livePrice.loading && <p className="mt-1 text-xs text-muted">Comprobando…</p>}
-                    {livePrice.price != null && (
-                      <p className="mt-1 text-xs text-gain">Precio actual: {fmtPrice(livePrice.price, asset.currency)}</p>
-                    )}
-                    {livePrice.error && !livePrice.notInFeed && (
-                      <p className="mt-1 text-xs text-loss">{livePrice.error}</p>
-                    )}
-                    {asset.provider === "yahoo" && (
-                      <a
-                        href={yahooLookupUrl(asset.providerId || asset.name || "")}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="mt-1 block text-xs text-accent hover:underline"
-                      >
-                        Buscar el símbolo en Yahoo Finance ↗
-                      </a>
-                    )}
-                  </div>
-                  {asset.provider === "yahoo" && (
-                    <div>
-                      <label className="label" htmlFor="a-currency">
-                        Divisa de cotización
-                      </label>
-                      <select
-                        id="a-currency"
-                        className="input"
-                        value={asset.currency}
-                        onChange={(e) => set({ currency: e.target.value })}
-                      >
-                        {["EUR", "USD", "GBP", "CHF", "DKK", "SEK", "NOK", "JPY", "CAD"].map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                </>
-              )}
-              <div>
-                <label className="label" htmlFor="a-name">
-                  Nombre
-                </label>
-                <input id="a-name" className="input" value={asset.name} onChange={(e) => set({ name: e.target.value })} />
-              </div>
-              <div>
-                <label className="label" htmlFor="a-symbol">
-                  Ticker
-                </label>
-                <input
-                  id="a-symbol"
-                  className="input"
-                  value={asset.symbol}
-                  onChange={(e) => set({ symbol: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="label" htmlFor="a-type">
-                  Tipo
-                </label>
-                <select
-                  id="a-type"
-                  className="input"
-                  value={asset.type}
-                  onChange={(e) => set({ type: e.target.value as AssetType })}
-                >
-                  <option value="stock">Acción</option>
-                  <option value="etf">ETF</option>
-                  <option value="crypto">Cripto</option>
-                </select>
-              </div>
-              <div>
-                <label className="label" htmlFor="a-isin">
-                  ISIN (opcional)
-                </label>
-                <input
-                  id="a-isin"
-                  className="input uppercase"
-                  value={asset.isin}
-                  onChange={(e) => set({ isin: e.target.value.toUpperCase() })}
-                />
-              </div>
-            </div>
-            {livePrice.notInFeed && asset.providerId && (
-              <Notice tone="warn">
-                <TickerListHelp symbols={[asset.providerId]} />
-                <p className="mt-2 text-xs text-muted">
-                  Puedes guardar el activo ya; se valorará a precio de compra hasta que haya precios.
-                </p>
-              </Notice>
-            )}
-          </section>
-
-          <section className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">¿Cómo quieres registrarlo?</h3>
-              <Segmented
-                label="Modo de registro"
-                value={mode}
-                onChange={setMode}
-                options={[
-                  { value: "position", label: "Cantidad + precio medio" },
-                  { value: "purchases", label: "Compra a compra" },
-                ]}
-              />
-            </div>
-            {mode === "position" ? (
-              <>
-                <TxFields
-                  draft={position}
-                  currency={asset.currency}
-                  priceLabel="Precio medio"
-                  onChange={(p) => setPosition((d) => ({ ...d, ...p }))}
-                />
-                <p className="text-xs text-muted">
-                  La fecha es la de tu primera compra (o una aproximada): se usa para dibujar la evolución. Podrás añadir
-                  más compras o ventas después.
-                </p>
-              </>
-            ) : (
-              <div className="space-y-3">
-                {purchases.map((d, i) => (
-                  <div key={i} className="rounded-lg border border-border p-3">
-                    <div className="mb-2 flex items-center justify-between">
-                      <span className="text-xs font-medium text-muted">Compra {i + 1}</span>
-                      {purchases.length > 1 && (
-                        <button
-                          type="button"
-                          className="text-xs text-loss hover:underline"
-                          onClick={() => setPurchases((ps) => ps.filter((_, j) => j !== i))}
-                        >
-                          Quitar
-                        </button>
-                      )}
-                    </div>
-                    <TxFields
-                      compact
-                      draft={d}
-                      currency={asset.currency}
-                      onChange={(p) => setPurchases((ps) => ps.map((x, j) => (j === i ? { ...x, ...p } : x)))}
-                    />
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  className="btn-ghost w-full"
-                  onClick={() => setPurchases((ps) => [...ps, emptyDraft()])}
-                >
-                  + Añadir otra compra
-                </button>
-              </div>
-            )}
-          </section>
-
-          {error && <Notice tone="error">{error}</Notice>}
-          <div className="flex justify-between gap-2">
-            <button type="button" className="btn-ghost" onClick={reset}>
-              ← Volver a buscar
-            </button>
-            <button type="submit" className="btn-primary" disabled={busy}>
-              Guardar activo
-            </button>
-          </div>
-        </form>
+        <button type="button" className="text-xs font-medium text-muted hover:text-accent" onClick={() => setWithDate(true)}>
+          + Añadir fecha de compra (opcional)
+        </button>
       )}
-    </Modal>
+
+      {error && <Notice tone="error">{error}</Notice>}
+      <div className="flex justify-between gap-2">
+        <button type="button" className="btn-ghost" onClick={onBack}>
+          <IconArrowLeft width={16} height={16} /> Buscar
+        </button>
+        <button type="submit" className="btn-primary flex-1 sm:flex-none" disabled={busy}>
+          Guardar
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function ActivateStep({ symbol, onDone }: { symbol: string; onDone: () => void }) {
+  return (
+    <div className="space-y-4 text-center">
+      <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-accent-soft text-accent">
+        <IconBolt width={26} height={26} />
+      </div>
+      <div className="space-y-1.5">
+        <p className="font-semibold">Activa los precios de {symbol}</p>
+        <p className="text-sm text-muted">
+          Se abrirá GitHub con todo rellenado: solo pulsa <b>Create</b>. En unos minutos tendrás su precio aquí. Mientras
+          tanto se valora a tu precio medio.
+        </p>
+      </div>
+      <a href={activatePricesUrl([symbol])} target="_blank" rel="noreferrer" className="btn-primary w-full" onClick={onDone}>
+        <IconBolt width={16} height={16} /> Activar precios
+      </a>
+      <button type="button" className="text-sm text-muted hover:text-text" onClick={onDone}>
+        Ahora no
+      </button>
+    </div>
   );
 }
