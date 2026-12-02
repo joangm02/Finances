@@ -62,6 +62,7 @@ function AssetPage() {
   const { asset } = row;
   const quote = live.quotes[asset.id];
   const historyError = history.errors.find((e) => e.id === asset.id)?.error;
+  const gainByTx = new Map(row.sales.map((s) => [s.txId, s.gainBase]));
   const datedTx = txs.length === 1 && !txs[0]!.undated ? txs[0]!.date : undefined;
 
   return (
@@ -155,6 +156,11 @@ function AssetPage() {
                     </span>{" "}
                     · {qty(t.quantity)} × {price(t.price, asset.currency)}
                   </p>
+                  {gainByTx.has(t.id) && (
+                    <p className={`text-xs font-semibold ${signClass(gainByTx.get(t.id)!)}`}>
+                      Resultado FIFO {money(gainByTx.get(t.id)!, undefined, { sign: true })}
+                    </p>
+                  )}
                   <p className="text-xs text-muted">
                     {t.undated ? "Sin fecha" : shortDate(t.date)}
                     {t.fee ? ` · comisión ${price(t.fee, asset.currency)}` : ""}

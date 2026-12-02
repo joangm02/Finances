@@ -6,6 +6,7 @@ import { EmptyPortfolio } from "@/components/EmptyPortfolio";
 import { HeroCard } from "@/components/HeroCard";
 import { PositionsTable } from "@/components/PositionsTable";
 import { QuoteStatus } from "@/components/QuoteStatus";
+import { TaxSummary } from "@/components/TaxSummary";
 import { Notice, Segmented, Skeleton } from "@/components/ui";
 import { WealthChart } from "@/components/WealthChart";
 import { usePortfolio } from "@/lib/client/hooks";
@@ -135,6 +136,7 @@ export default function Dashboard() {
       </div>
 
       <PositionsTable rows={valuation.rows} quotesLoading={live.isLoading} errors={live.errors} />
+      <TaxSummary rows={valuation.rows} />
     </div>
   );
 }
