@@ -44,15 +44,43 @@ describe("computePosition", () => {
     expect(p.avgPrice).toBeCloseTo(2204 / 20);
   });
 
-  it("una venta reduce el coste a precio medio y realiza la plusvalía", () => {
+  it("una venta consume primero las compras más antiguas (FIFO)", () => {
     const p = computePosition(asset(), [
       tx({ quantity: 10, price: 100 }),
       tx({ quantity: 10, price: 200, date: "2024-02-01" }),
       tx({ side: "sell", quantity: 5, price: 180, fee: 1, date: "2024-03-01" }),
     ]);
     expect(p.quantity).toBe(15);
-    expect(p.avgPrice).toBe(150);
-    expect(p.realizedBase).toBeCloseTo(5 * 180 - 1 - 5 * 150);
+    // Quedan 5 a 100 y 10 a 200.
+    expect(p.costBase).toBeCloseTo(2500);
+    expect(p.avgPrice).toBeCloseTo(2500 / 15);
+    // Se venden 5 del primer lote (a 100).
+    expect(p.realizedBase).toBeCloseTo(5 * 180 - 1 - 5 * 100);
+    expect(p.sales).toHaveLength(1);
+    expect(p.sales[0]).toMatchObject({ date: "2024-03-01", quantity: 5 });
+  });
+
+  it("una venta que cruza varios lotes", () => {
+    const p = computePosition(asset(), [
+      tx({ quantity: 10, price: 100 }),
+      tx({ quantity: 10, price: 200, date: "2024-02-01" }),
+      tx({ side: "sell", quantity: 15, price: 250, date: "2024-03-01" }),
+    ]);
+    expect(p.quantity).toBe(5);
+    expect(p.costBase).toBeCloseTo(1000);
+    expect(p.realizedBase).toBeCloseTo(15 * 250 - (10 * 100 + 5 * 200));
+  });
+
+  it("en otra divisa: coste al cambio de la compra y venta al cambio de la venta", () => {
+    const usd = asset({ currency: "USD" });
+    const fxAt = (_c: string, d: string) => (d < "2024-02-01" ? 0.9 : 0.8);
+    const p = computePosition(
+      usd,
+      [tx({ quantity: 10, price: 100 }), tx({ side: "sell", quantity: 10, price: 120, date: "2024-03-01" })],
+      fxAt,
+    );
+    // Vende 1200 $ × 0,8 = 960 € con coste 1000 $ × 0,9 = 900 € → +60 € (aunque en $ se ganan 200).
+    expect(p.realizedBase).toBeCloseTo(60);
   });
 
   it("vender todo deja la posición a cero; vender de más se limita", () => {

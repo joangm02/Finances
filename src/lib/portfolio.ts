@@ -7,18 +7,46 @@ export const identityFx: FxAt = () => 1;
 
 const EPS = 1e-9;
 
-/** Estado acumulado de una posición, calculado con el método de coste medio ponderado. */
+/** Lote de compra pendiente de vender (método FIFO). */
+export interface Lot {
+  date: string;
+  quantity: number;
+  /** Coste del lote en la divisa del activo (incluye comisión de compra). */
+  cost: number;
+  /** Coste del lote en divisa base, con el cambio del día de compra. */
+  costBase: number;
+}
+
+/** Venta con su ganancia o pérdida patrimonial (FIFO, en divisa base). */
+export interface RealizedSale {
+  /** Movimiento de venta que la origina. */
+  txId: string;
+  date: string;
+  quantity: number;
+  /** Importe de la venta menos comisiones. */
+  proceedsBase: number;
+  /** Coste de adquisición de los lotes vendidos. */
+  costBase: number;
+  gainBase: number;
+}
+
+/**
+ * Estado acumulado de una posición con el método **FIFO** (lo primero que se compra es lo
+ * primero que se vende), que es el que exige Hacienda en el IRPF para valores homogéneos.
+ */
 export interface PositionState {
   quantity: number;
-  /** Coste base de las unidades en cartera, en la divisa del activo (incluye comisiones de compra). */
+  /** Coste de las unidades en cartera (lotes restantes), en la divisa del activo. */
   cost: number;
-  /** Coste base en la divisa base, usando el tipo de cambio de cada fecha de compra. */
+  /** Coste de los lotes restantes en divisa base, con el cambio de cada fecha de compra. */
   costBase: number;
   /** Plusvalía o minusvalía realizada en ventas, en divisa base. */
   realizedBase: number;
+  lots: Lot[];
+  sales: RealizedSale[];
 }
 
-export const emptyState = (): PositionState => ({ quantity: 0, cost: 0, costBase: 0, realizedBase: 0 });
+export const emptyState = (): PositionState => ({ quantity: 0, cost: 0, costBase: 0, realizedBase: 0, lots: [], sales: [] });
 
 /** Fecha a efectos de orden y de la gráfica: las altas rápidas sin fecha van "desde siempre". */
 export const UNDATED = "0000-01-01";
@@ -37,6 +65,7 @@ export function sortTransactions(txs: Transaction[]): Transaction[] {
 export function applyTransaction(s: PositionState, tx: Transaction, fx: number): PositionState {
   if (tx.side === "buy") {
     const gross = tx.quantity * tx.price + tx.fee;
+    s.lots.push({ date: tx.date, quantity: tx.quantity, cost: gross, costBase: gross * fx });
     s.quantity += tx.quantity;
     s.cost += gross;
     s.costBase += gross * fx;
@@ -44,19 +73,37 @@ export function applyTransaction(s: PositionState, tx: Transaction, fx: number):
   }
   if (s.quantity <= EPS) return s;
   const sold = Math.min(tx.quantity, s.quantity);
-  const avgCost = s.cost / s.quantity;
-  const avgCostBase = s.costBase / s.quantity;
   // La comisión se reparte en proporción si la venta se ha limitado.
   const fee = tx.fee * (sold / tx.quantity);
   const proceedsBase = (sold * tx.price - fee) * fx;
-  s.realizedBase += proceedsBase - avgCostBase * sold;
-  s.cost -= avgCost * sold;
-  s.costBase -= avgCostBase * sold;
+
+  // FIFO: se consumen primero los lotes más antiguos.
+  let left = sold;
+  let cost = 0;
+  let costBase = 0;
+  while (left > EPS && s.lots.length) {
+    const lot = s.lots[0]!;
+    const take = Math.min(lot.quantity, left);
+    const f = take / lot.quantity;
+    cost += lot.cost * f;
+    costBase += lot.costBase * f;
+    lot.cost -= lot.cost * f;
+    lot.costBase -= lot.costBase * f;
+    lot.quantity -= take;
+    left -= take;
+    if (lot.quantity <= EPS) s.lots.shift();
+  }
+
+  s.sales.push({ txId: tx.id, date: tx.date, quantity: sold, proceedsBase, costBase, gainBase: proceedsBase - costBase });
+  s.realizedBase += proceedsBase - costBase;
+  s.cost -= cost;
+  s.costBase -= costBase;
   s.quantity -= sold;
   if (s.quantity <= EPS) {
     s.quantity = 0;
     s.cost = 0;
     s.costBase = 0;
+    s.lots = [];
   }
   return s;
 }
