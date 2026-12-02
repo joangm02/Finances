@@ -14,8 +14,10 @@ cartera.
 
 - **Añadir en dos pasos**: escribe el código, el nombre o el **ISIN** (`VUAA`, `Apple`, `Inditex`,
   `IE00BFMXXD54`, `bitcoin`…), elige el resultado y pon solo **cantidad y precio medio**. Ves al momento lo invertido, el valor de hoy y la
-  rentabilidad. Pon la **fecha de cada compra** (o marca «No recuerdo la fecha») y, si compraste en
-  varias fechas, pulsa **+ Añadir otra compra** para registrar cada una con su cantidad, precio y fecha.
+  rentabilidad. En **Fechas de compra** eliges *Una fecha*, *Varias* o *No la sé*. Con *Varias* (p. ej.
+  si inviertes cada mes) pones la primera compra y **Cada mes** rellena una fecha al mes hasta hoy; puedes
+  quitar o añadir fechas. La cantidad se reparte a partes iguales entre ellas, todas al precio medio.
+  Si alguna compra fue a otro precio, **+ Añadir compra a otro precio**.
   - **Pensado para Revolut (España)**: muestra un resultado por producto, en la cotización que
     ofrece Revolut: ETFs UCITS en euros (primero Xetra), acciones de EE. UU. en Nasdaq/NYSE en USD
     y acciones europeas en su bolsa de origen (Madrid, Xetra, París…). Oculta réplicas, ADR, ETFs de
@@ -26,7 +28,7 @@ cartera.
   - Si quieres más detalle, en la ficha del activo puedes registrar **compra a compra** (fecha, cantidad,
     precio y comisión) y ventas.
     Las compras sin fecha muestran **«Sin fecha · añadir fecha»** para completarla, y «Editar posición»
-    también permite fijar la fecha.
+    también permite cambiar las fechas (una, varias o ninguna).
 - **Borrar todo**: al final de la pestaña Cartera, elimina toda la cartera de este dispositivo
   (pide escribir «BORRAR» para confirmar).
 - **Cotizaciones**: acciones, ETFs y tipos de cambio de Yahoo Finance, publicados cada ~30 min por una

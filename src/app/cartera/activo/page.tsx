@@ -10,7 +10,8 @@ import { IconArrowLeft, IconChevronRight } from "@/components/icons";
 import { Badge, ChangePill, Modal, Notice, Segmented, Skeleton, Spinner } from "@/components/ui";
 import { useFxRate, usePortfolio } from "@/lib/client/hooks";
 import { AvgPriceField, fxHint, toAssetPrice } from "@/components/AvgPriceField";
-import { DateField, isValidDate } from "@/components/DateField";
+import { DateField, datesError, purchaseDates } from "@/components/DateField";
+import { datesOf, type PurchaseDates } from "@/lib/purchases";
 import { RANGES, rangeStart, today, type RangeKey } from "@/lib/dates";
 import { money, pct, price, qty, shortDate, signClass } from "@/lib/format";
 import { sortTransactions } from "@/lib/portfolio";
@@ -64,7 +65,16 @@ function AssetPage() {
   const quote = live.quotes[asset.id];
   const historyError = history.errors.find((e) => e.id === asset.id)?.error;
   const gainByTx = new Map(row.sales.map((s) => [s.txId, s.gainBase]));
-  const datedTx = txs.length === 1 && !txs[0]!.undated ? txs[0]!.date : undefined;
+  // La posición es «simple» si solo son compras al mismo precio (cantidad + precio medio,
+  // con una o varias fechas): editarla no pierde información.
+  const simple = txs.length > 0 && txs.every((t) => t.side === "buy" && t.price === txs[0]!.price && !t.fee);
+  const buyDates = [...new Set(txs.filter((t) => t.side === "buy" && !t.undated).map((t) => t.date))].sort();
+  const initialDates: PurchaseDates =
+    buyDates.length === 0
+      ? purchaseDates({ mode: "none" })
+      : buyDates.length === 1
+        ? purchaseDates({ mode: "one", date: buyDates[0]! })
+        : purchaseDates({ mode: "many", date: buyDates[0]!, dates: buyDates });
 
   return (
     <div className="space-y-5">
@@ -223,8 +233,8 @@ function AssetPage() {
           initialAvg={row.avgPrice}
           initialAvgEur={row.quantity > 0 ? row.costBase / row.quantity : 0}
           initialInEur={txs.length === 1 && txs[0]!.fxRate != null}
-          initialDate={datedTx ?? (txs.length > 1 && !txs[txs.length - 1]!.undated ? txs[txs.length - 1]!.date : undefined)}
-          replaces={txs.length > 1 ? txs.length : 0}
+          initialDates={initialDates}
+          replaces={simple ? 0 : txs.length}
           onCancel={() => setEditingPosition(false)}
           onSave={async (p) => {
             await setPosition(asset.id, p);
@@ -292,7 +302,7 @@ function PositionForm({
   initialAvg,
   initialAvgEur,
   initialInEur,
-  initialDate,
+  initialDates,
   replaces,
   onSave,
   onCancel,
@@ -302,10 +312,9 @@ function PositionForm({
   initialAvg: number;
   initialAvgEur: number;
   initialInEur: boolean;
-  /** Fecha actual de la posición; sin ella se marca «No recuerdo la fecha». */
-  initialDate?: string;
+  initialDates: PurchaseDates;
   replaces: number;
-  onSave: (p: { quantity: number; price: number; fxRate?: number; date?: string }) => Promise<void>;
+  onSave: (p: { quantity: number; price: number; fxRate?: number; dates: string[] }) => Promise<void>;
   onCancel: () => void;
 }) {
   const fmt = (n: number, d = 6) => (n ? String(Math.round(n * 10 ** d) / 10 ** d).replace(".", ",") : "");
@@ -319,8 +328,7 @@ function PositionForm({
     setInEurState(v);
     setA(fmt(v ? initialAvgEur : initialAvg, v ? 4 : 6));
   };
-  const [date, setDate] = useState(initialDate ?? today());
-  const [undated, setUndated] = useState(!initialDate);
+  const [dates, setDates] = useState(initialDates);
   const [error, setError] = useState<string | null>(null);
   const toNum = (s: string) => Number(s.replace(/\s/g, "").replace(",", "."));
   return (
@@ -331,8 +339,9 @@ function PositionForm({
         const quantity = toNum(q);
         const avg = toNum(a);
         if (!(quantity > 0 && avg > 0)) return setError("Indica una cantidad y un precio medio mayores que 0");
-        if (!undated && !isValidDate(date)) return setError("La fecha no es válida o es futura");
-        await onSave({ quantity, ...toAssetPrice(avg, eur, fx), date: undated ? undefined : date });
+        const dateErr = datesError(dates);
+        if (dateErr) return setError(dateErr);
+        await onSave({ quantity, ...toAssetPrice(avg, eur, fx), dates: datesOf(dates) });
       }}
     >
       <div className="grid grid-cols-2 gap-3">
@@ -345,15 +354,7 @@ function PositionForm({
         <AvgPriceField id="p-avg" currency={currency} value={a} onChange={setA} inEur={eur} onInEurChange={setInEur} fx={fx} />
       </div>
       {eur && <p className="-mt-2 text-xs text-muted">{fxHint(currency, fx!)}</p>}
-      <DateField
-        id="p-date"
-        date={date}
-        undated={undated}
-        onChange={(p) => {
-          if (p.date != null) setDate(p.date);
-          if (p.undated != null) setUndated(p.undated);
-        }}
-      />
+      <DateField id="p-date" label="Fechas de compra" value={dates} quantity={toNum(q) || undefined} onChange={setDates} />
       {replaces > 0 && (
         <Notice>Tus {replaces} compras y ventas se sustituirán por esta posición única.</Notice>
       )}

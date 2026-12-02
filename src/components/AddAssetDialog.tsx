@@ -8,13 +8,14 @@ import { today } from "@/lib/dates";
 import { money, pct, price as fmtPrice } from "@/lib/format";
 import type { SearchResult } from "@/lib/market/types";
 import { createAsset } from "@/lib/repo";
-import { assetInput, firstError } from "@/lib/schemas";
+import { assetInput, firstError, type TransactionInput } from "@/lib/schemas";
 import { ASSET_TYPE_LABEL, BASE_CURRENCY, type AssetType } from "@/lib/types";
 import { AssetAvatar } from "./AssetAvatar";
 import { IconArrowLeft, IconBolt, IconSearch } from "./icons";
 import { ChangePill, Modal, Notice, Spinner, focusFirst } from "./ui";
 import { AvgPriceField, fxHint, toAssetPrice } from "./AvgPriceField";
-import { DateField, isValidDate } from "./DateField";
+import { DateField, datesError, purchaseDates } from "./DateField";
+import { datesOf, splitQuantity, type PurchaseDates } from "@/lib/purchases";
 import { useFxRate } from "@/lib/client/hooks";
 
 type Step = "search" | "manual" | "details" | "activate";
@@ -247,11 +248,10 @@ interface Lot {
   key: number;
   quantity: string;
   price: string;
-  date: string;
-  undated: boolean;
+  dates: PurchaseDates;
 }
 let lotKey = 0;
-const newLot = (over: Partial<Lot> = {}): Lot => ({ key: ++lotKey, quantity: "", price: "", date: today(), undated: false, ...over });
+const newLot = (over: Partial<Lot> = {}): Lot => ({ key: ++lotKey, quantity: "", price: "", dates: purchaseDates(), ...over });
 
 function DetailsStep({
   asset,
@@ -279,7 +279,7 @@ function DetailsStep({
   const addLot = () => setLots((ls) => [...ls, newLot({ price: livePrice != null && !eur ? String(livePrice).replace(".", ",") : "" })]);
 
   const parsed = lots.map((l) => ({ ...l, q: toNum(l.quantity), p: toNum(l.price) }));
-  const valid = parsed.every((l) => l.q > 0 && l.p > 0 && (l.undated || isValidDate(l.date)));
+  const valid = parsed.every((l) => l.q > 0 && l.p > 0 && !datesError(l.dates));
   const qn = parsed.reduce((s, l) => s + (l.q > 0 ? l.q : 0), 0);
   const invested = valid ? parsed.reduce((s, l) => s + l.q * l.p, 0) : 0;
   const value = valid && livePrice != null ? qn * livePrice * (eur ? fx! : 1) : null;
@@ -289,7 +289,8 @@ function DetailsStep({
     if (bad >= 0) {
       return setError(multi ? `Compra ${bad + 1}: indica una cantidad y un precio mayores que 0` : "Indica una cantidad y un precio medio mayores que 0");
     }
-    if (parsed.some((l) => !l.undated && !isValidDate(l.date))) return setError("Revisa las fechas: no pueden ser futuras");
+    const dateErr = parsed.map((l) => datesError(l.dates)).find(Boolean);
+    if (dateErr) return setError(dateErr);
     const meta = assetInput.safeParse({
       provider: asset.provider,
       providerId: asset.providerId,
@@ -303,14 +304,14 @@ function DetailsStep({
     try {
       await createAsset(
         { ...meta.data, logo: asset.logo },
-        parsed.map((l) => ({
-          side: "buy" as const,
-          quantity: l.q,
-          ...toAssetPrice(l.p, eur, fx),
-          fee: 0,
-          date: l.undated ? today() : l.date,
-          undated: l.undated,
-        })),
+        parsed.flatMap((l): (TransactionInput & { undated: boolean; fxRate?: number })[] => {
+          const price = toAssetPrice(l.p, eur, fx);
+          const ds = datesOf(l.dates);
+          if (ds.length === 0) return [{ side: "buy" as const, quantity: l.q, ...price, fee: 0, date: today(), undated: true }];
+          // Varias fechas: la cantidad se reparte a partes iguales, todas al precio medio.
+          const qs = splitQuantity(l.q, ds.length);
+          return ds.map((date, i) => ({ side: "buy" as const, quantity: qs[i]!, ...price, fee: 0, date, undated: false }));
+        }),
       );
       onSaved();
     } catch (e) {
@@ -382,17 +383,17 @@ function DetailsStep({
           </div>
           <DateField
             id={`d-date-${l.key}`}
-            date={l.date}
-            undated={l.undated}
-            onChange={(patch) => setLot(l.key, patch)}
-            hint={multi ? undefined : "Si compraste en varias fechas, añade cada compra por separado."}
+            label={multi ? "Fecha" : "Fechas de compra"}
+            value={l.dates}
+            quantity={toNum(l.quantity) > 0 ? toNum(l.quantity) : undefined}
+            onChange={(dates) => setLot(l.key, { dates })}
           />
         </fieldset>
       ))}
       {eur && <p className="-mt-2 text-xs text-muted">{fxHint(currency, fx!)}</p>}
 
       <button type="button" className="text-sm font-medium text-accent hover:underline" onClick={addLot}>
-        + Añadir otra compra (otra fecha)
+        + Añadir compra a otro precio
       </button>
 
       {valid && (

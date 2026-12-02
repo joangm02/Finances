@@ -2,6 +2,7 @@
 
 import { today } from "./dates";
 import { db } from "./db";
+import { splitQuantity } from "./purchases";
 import type { AssetInput, TransactionInput } from "./schemas";
 import type { Asset, Transaction } from "./types";
 
@@ -65,26 +66,23 @@ export async function deleteTransaction(id: string): Promise<void> {
 }
 
 /**
- * Sustituye todos los movimientos del activo por una única posición
- * (cantidad + precio medio). Conserva la fecha si la había.
+ * Sustituye todos los movimientos del activo por una posición (cantidad + precio medio).
+ * Con varias fechas, la cantidad se reparte a partes iguales entre ellas al precio medio;
+ * sin fechas, queda como una compra sin fecha.
  */
 export async function setPosition(
   assetId: string,
-  p: { quantity: number; price: number; date?: string; fxRate?: number },
+  p: { quantity: number; price: number; dates: string[]; fxRate?: number },
 ): Promise<void> {
+  const dates = [...new Set(p.dates)].sort();
+  const qs = splitQuantity(p.quantity, Math.max(dates.length, 1));
+  const base = { side: "buy" as const, price: p.price, fee: 0, fxRate: p.fxRate };
+  const txs = dates.length
+    ? dates.map((date, i) => toTransaction(assetId, { ...base, quantity: qs[i]!, date, undated: false }))
+    : [toTransaction(assetId, { ...base, quantity: p.quantity, date: today(), undated: true })];
   await db.transaction("rw", db.transactions, async () => {
     await db.transactions.where("assetId").equals(assetId).delete();
-    await db.transactions.add(
-      toTransaction(assetId, {
-        side: "buy",
-        quantity: p.quantity,
-        price: p.price,
-        fee: 0,
-        date: p.date ?? today(),
-        undated: !p.date,
-        fxRate: p.fxRate,
-      }),
-    );
+    await db.transactions.bulkAdd(txs);
   });
 }
 
