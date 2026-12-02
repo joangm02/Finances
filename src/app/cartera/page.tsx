@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useAddAsset } from "@/components/AddAssetContext";
+import { DeleteAllButton } from "@/components/DeleteAllButton";
 import { EmptyPortfolio } from "@/components/EmptyPortfolio";
 import { IconPlus } from "@/components/icons";
 import { PositionsTable } from "@/components/PositionsTable";
@@ -50,6 +51,8 @@ export default function CarteraPage() {
           </ul>
         </details>
       )}
+
+      <DeleteAllButton count={rows.length} />
     </div>
   );
 }

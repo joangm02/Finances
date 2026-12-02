@@ -8,6 +8,7 @@ import { BASE_CURRENCY } from "@/lib/types";
  */
 export function AvgPriceField({
   id,
+  label = "Precio medio",
   currency,
   value,
   onChange,
@@ -16,6 +17,7 @@ export function AvgPriceField({
   fx,
 }: {
   id: string;
+  label?: string;
   currency: string;
   value: string;
   onChange: (v: string) => void;
@@ -30,7 +32,7 @@ export function AvgPriceField({
   return (
     <div>
       <label className="label" htmlFor={id}>
-        Precio medio{canSwitch ? "" : ` (${currency})`}
+        {label}{canSwitch ? "" : ` (${currency})`}
       </label>
       <div className="relative">
         <input

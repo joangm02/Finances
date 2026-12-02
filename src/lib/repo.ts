@@ -43,6 +43,14 @@ export async function deleteAsset(id: string): Promise<void> {
   });
 }
 
+/** Borra toda la cartera de este dispositivo (activos y movimientos). No se puede deshacer. */
+export async function deleteAll(): Promise<void> {
+  await db.transaction("rw", db.assets, db.transactions, async () => {
+    await db.transactions.clear();
+    await db.assets.clear();
+  });
+}
+
 export async function addTransaction(assetId: string, input: TransactionInput): Promise<void> {
   await db.transactions.add(toTransaction(assetId, input));
 }

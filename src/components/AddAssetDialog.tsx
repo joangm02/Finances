@@ -14,6 +14,7 @@ import { AssetAvatar } from "./AssetAvatar";
 import { IconArrowLeft, IconBolt, IconSearch } from "./icons";
 import { ChangePill, Modal, Notice, Spinner, focusFirst } from "./ui";
 import { AvgPriceField, fxHint, toAssetPrice } from "./AvgPriceField";
+import { DateField, isValidDate } from "./DateField";
 import { useFxRate } from "@/lib/client/hooks";
 
 type Step = "search" | "manual" | "details" | "activate";
@@ -241,6 +242,17 @@ function ManualStep({ onBack, onNext }: { onBack: () => void; onNext: (r: Search
   );
 }
 
+/** Una compra del alta: cantidad, precio y fecha (opcional). */
+interface Lot {
+  key: number;
+  quantity: string;
+  price: string;
+  date: string;
+  undated: boolean;
+}
+let lotKey = 0;
+const newLot = (over: Partial<Lot> = {}): Lot => ({ key: ++lotKey, quantity: "", price: "", date: today(), undated: false, ...over });
+
 function DetailsStep({
   asset,
   livePrice,
@@ -253,26 +265,32 @@ function DetailsStep({
   onSaved: () => void;
 }) {
   const currency = asset.currency ?? BASE_CURRENCY;
-  const [quantity, setQuantity] = useState("");
-  const [avg, setAvg] = useState("");
+  const [lots, setLots] = useState<Lot[]>(() => [newLot()]);
   const [inEur, setInEur] = useState(false);
   const fx = useFxRate(currency);
   const eur = inEur && currency !== BASE_CURRENCY && fx != null;
   const shownCurrency = eur ? BASE_CURRENCY : currency;
-  const [withDate, setWithDate] = useState(false);
-  const [date, setDate] = useState(today());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const qn = toNum(quantity);
-  const an = toNum(avg);
-  const valid = qn > 0 && an > 0;
-  const invested = valid ? qn * an : 0;
+  const multi = lots.length > 1;
+  const setLot = (key: number, patch: Partial<Lot>) => setLots((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const removeLot = (key: number) => setLots((ls) => ls.filter((l) => l.key !== key));
+  const addLot = () => setLots((ls) => [...ls, newLot({ price: livePrice != null && !eur ? String(livePrice).replace(".", ",") : "" })]);
+
+  const parsed = lots.map((l) => ({ ...l, q: toNum(l.quantity), p: toNum(l.price) }));
+  const valid = parsed.every((l) => l.q > 0 && l.p > 0 && (l.undated || isValidDate(l.date)));
+  const qn = parsed.reduce((s, l) => s + (l.q > 0 ? l.q : 0), 0);
+  const invested = valid ? parsed.reduce((s, l) => s + l.q * l.p, 0) : 0;
   const value = valid && livePrice != null ? qn * livePrice * (eur ? fx! : 1) : null;
 
   async function save() {
-    if (!valid) return setError("Indica una cantidad y un precio medio mayores que 0");
-    const parsed = assetInput.safeParse({
+    const bad = parsed.findIndex((l) => !(l.q > 0 && l.p > 0));
+    if (bad >= 0) {
+      return setError(multi ? `Compra ${bad + 1}: indica una cantidad y un precio mayores que 0` : "Indica una cantidad y un precio medio mayores que 0");
+    }
+    if (parsed.some((l) => !l.undated && !isValidDate(l.date))) return setError("Revisa las fechas: no pueden ser futuras");
+    const meta = assetInput.safeParse({
       provider: asset.provider,
       providerId: asset.providerId,
       symbol: asset.symbol,
@@ -280,19 +298,20 @@ function DetailsStep({
       type: asset.type,
       currency,
     });
-    if (!parsed.success) return setError(firstError(parsed.error));
+    if (!meta.success) return setError(firstError(meta.error));
     setBusy(true);
     try {
-      await createAsset({ ...parsed.data, logo: asset.logo }, [
-        {
-          side: "buy",
-          quantity: qn,
-          ...toAssetPrice(an, eur, fx),
+      await createAsset(
+        { ...meta.data, logo: asset.logo },
+        parsed.map((l) => ({
+          side: "buy" as const,
+          quantity: l.q,
+          ...toAssetPrice(l.p, eur, fx),
           fee: 0,
-          date: withDate ? date : today(),
-          undated: !withDate,
-        },
-      ]);
+          date: l.undated ? today() : l.date,
+          undated: l.undated,
+        })),
+      );
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se ha podido guardar");
@@ -325,24 +344,56 @@ function DetailsStep({
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="label" htmlFor="d-qty">
-            Cantidad
-          </label>
-          <input
-            id="d-qty"
-            data-autofocus
-            inputMode="decimal"
-            className="input tabular h-12 text-lg font-semibold"
-            placeholder="0"
-            value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
+      {lots.map((l, i) => (
+        <fieldset key={l.key} className={multi ? "space-y-3 rounded-2xl border border-border p-3" : "space-y-3"}>
+          {multi && (
+            <legend className="flex w-full items-center justify-between px-1 text-xs font-semibold text-muted">
+              <span>Compra {i + 1}</span>
+              <button type="button" className="font-medium text-loss hover:underline" onClick={() => removeLot(l.key)}>
+                Quitar
+              </button>
+            </legend>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label" htmlFor={`d-qty-${l.key}`}>
+                Cantidad
+              </label>
+              <input
+                id={`d-qty-${l.key}`}
+                data-autofocus={i === 0 ? true : undefined}
+                inputMode="decimal"
+                className="input tabular h-12 text-lg font-semibold"
+                placeholder="0"
+                value={l.quantity}
+                onChange={(e) => setLot(l.key, { quantity: e.target.value })}
+              />
+            </div>
+            <AvgPriceField
+              id={`d-avg-${l.key}`}
+              label={multi ? "Precio" : "Precio medio"}
+              currency={currency}
+              value={l.price}
+              onChange={(v) => setLot(l.key, { price: v })}
+              inEur={eur}
+              onInEurChange={setInEur}
+              fx={fx}
+            />
+          </div>
+          <DateField
+            id={`d-date-${l.key}`}
+            date={l.date}
+            undated={l.undated}
+            onChange={(patch) => setLot(l.key, patch)}
+            hint={multi ? undefined : "Si compraste en varias fechas, añade cada compra por separado."}
           />
-        </div>
-        <AvgPriceField id="d-avg" currency={currency} value={avg} onChange={setAvg} inEur={eur} onInEurChange={setInEur} fx={fx} />
-      </div>
+        </fieldset>
+      ))}
       {eur && <p className="-mt-2 text-xs text-muted">{fxHint(currency, fx!)}</p>}
+
+      <button type="button" className="text-sm font-medium text-accent hover:underline" onClick={addLot}>
+        + Añadir otra compra (otra fecha)
+      </button>
 
       {valid && (
         <div className="grid grid-cols-3 gap-2 rounded-2xl border border-border p-3 text-center">
@@ -363,19 +414,6 @@ function DetailsStep({
             )}
           </div>
         </div>
-      )}
-
-      {withDate ? (
-        <div>
-          <label className="label" htmlFor="d-date">
-            Fecha de compra
-          </label>
-          <input id="d-date" type="date" className="input" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
-        </div>
-      ) : (
-        <button type="button" className="text-xs font-medium text-muted hover:text-accent" onClick={() => setWithDate(true)}>
-          + Añadir fecha de compra (opcional)
-        </button>
       )}
 
       {error && <Notice tone="error">{error}</Notice>}

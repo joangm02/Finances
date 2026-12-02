@@ -10,6 +10,7 @@ import { IconArrowLeft, IconChevronRight } from "@/components/icons";
 import { Badge, ChangePill, Modal, Notice, Segmented, Skeleton, Spinner } from "@/components/ui";
 import { useFxRate, usePortfolio } from "@/lib/client/hooks";
 import { AvgPriceField, fxHint, toAssetPrice } from "@/components/AvgPriceField";
+import { DateField, isValidDate } from "@/components/DateField";
 import { RANGES, rangeStart, today, type RangeKey } from "@/lib/dates";
 import { money, pct, price, qty, shortDate, signClass } from "@/lib/format";
 import { sortTransactions } from "@/lib/portfolio";
@@ -162,7 +163,17 @@ function AssetPage() {
                     </p>
                   )}
                   <p className="text-xs text-muted">
-                    {t.undated ? "Sin fecha" : shortDate(t.date)}
+                    {t.undated ? (
+                      <button
+                        type="button"
+                        className="font-medium text-accent hover:underline"
+                        onClick={() => setEditingTx(t)}
+                      >
+                        Sin fecha · añadir fecha
+                      </button>
+                    ) : (
+                      shortDate(t.date)
+                    )}
                     {t.fee ? ` · comisión ${price(t.fee, asset.currency)}` : ""}
                     {t.note ? ` · ${t.note}` : ""}
                   </p>
@@ -212,10 +223,11 @@ function AssetPage() {
           initialAvg={row.avgPrice}
           initialAvgEur={row.quantity > 0 ? row.costBase / row.quantity : 0}
           initialInEur={txs.length === 1 && txs[0]!.fxRate != null}
+          initialDate={datedTx ?? (txs.length > 1 && !txs[txs.length - 1]!.undated ? txs[txs.length - 1]!.date : undefined)}
           replaces={txs.length > 1 ? txs.length : 0}
           onCancel={() => setEditingPosition(false)}
           onSave={async (p) => {
-            await setPosition(asset.id, { ...p, date: datedTx });
+            await setPosition(asset.id, p);
             setEditingPosition(false);
           }}
         />
@@ -280,6 +292,7 @@ function PositionForm({
   initialAvg,
   initialAvgEur,
   initialInEur,
+  initialDate,
   replaces,
   onSave,
   onCancel,
@@ -289,8 +302,10 @@ function PositionForm({
   initialAvg: number;
   initialAvgEur: number;
   initialInEur: boolean;
+  /** Fecha actual de la posición; sin ella se marca «No recuerdo la fecha». */
+  initialDate?: string;
   replaces: number;
-  onSave: (p: { quantity: number; price: number; fxRate?: number }) => Promise<void>;
+  onSave: (p: { quantity: number; price: number; fxRate?: number; date?: string }) => Promise<void>;
   onCancel: () => void;
 }) {
   const fmt = (n: number, d = 6) => (n ? String(Math.round(n * 10 ** d) / 10 ** d).replace(".", ",") : "");
@@ -304,6 +319,8 @@ function PositionForm({
     setInEurState(v);
     setA(fmt(v ? initialAvgEur : initialAvg, v ? 4 : 6));
   };
+  const [date, setDate] = useState(initialDate ?? today());
+  const [undated, setUndated] = useState(!initialDate);
   const [error, setError] = useState<string | null>(null);
   const toNum = (s: string) => Number(s.replace(/\s/g, "").replace(",", "."));
   return (
@@ -314,7 +331,8 @@ function PositionForm({
         const quantity = toNum(q);
         const avg = toNum(a);
         if (!(quantity > 0 && avg > 0)) return setError("Indica una cantidad y un precio medio mayores que 0");
-        await onSave({ quantity, ...toAssetPrice(avg, eur, fx) });
+        if (!undated && !isValidDate(date)) return setError("La fecha no es válida o es futura");
+        await onSave({ quantity, ...toAssetPrice(avg, eur, fx), date: undated ? undefined : date });
       }}
     >
       <div className="grid grid-cols-2 gap-3">
@@ -327,6 +345,15 @@ function PositionForm({
         <AvgPriceField id="p-avg" currency={currency} value={a} onChange={setA} inEur={eur} onInEurChange={setInEur} fx={fx} />
       </div>
       {eur && <p className="-mt-2 text-xs text-muted">{fxHint(currency, fx!)}</p>}
+      <DateField
+        id="p-date"
+        date={date}
+        undated={undated}
+        onChange={(p) => {
+          if (p.date != null) setDate(p.date);
+          if (p.undated != null) setUndated(p.undated);
+        }}
+      />
       {replaces > 0 && (
         <Notice>Tus {replaces} compras y ventas se sustituirán por esta posición única.</Notice>
       )}

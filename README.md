@@ -14,7 +14,8 @@ cartera.
 
 - **Añadir en dos pasos**: escribe el código, el nombre o el **ISIN** (`VUAA`, `Apple`, `Inditex`,
   `IE00BFMXXD54`, `bitcoin`…), elige el resultado y pon solo **cantidad y precio medio**. Ves al momento lo invertido, el valor de hoy y la
-  rentabilidad. La fecha de compra es opcional.
+  rentabilidad. Pon la **fecha de cada compra** (o marca «No recuerdo la fecha») y, si compraste en
+  varias fechas, pulsa **+ Añadir otra compra** para registrar cada una con su cantidad, precio y fecha.
   - **Pensado para Revolut (España)**: muestra un resultado por producto, en la cotización que
     ofrece Revolut: ETFs UCITS en euros (primero Xetra), acciones de EE. UU. en Nasdaq/NYSE en USD
     y acciones europeas en su bolsa de origen (Madrid, Xetra, París…). Oculta réplicas, ADR, ETFs de
@@ -24,6 +25,10 @@ cartera.
     el efecto del tipo de cambio.
   - Si quieres más detalle, en la ficha del activo puedes registrar **compra a compra** (fecha, cantidad,
     precio y comisión) y ventas.
+    Las compras sin fecha muestran **«Sin fecha · añadir fecha»** para completarla, y «Editar posición»
+    también permite fijar la fecha.
+- **Borrar todo**: al final de la pestaña Cartera, elimina toda la cartera de este dispositivo
+  (pide escribir «BORRAR» para confirmar).
 - **Cotizaciones**: acciones, ETFs y tipos de cambio de Yahoo Finance, publicados cada ~30 min por una
   GitHub Action; cripto de CoinGecko en tiempo real. Con caché, reintentos y estados de carga y error.
 - **Divisas**: todo se muestra en **EUR**. Si un activo cotiza en otra divisa (p. ej. USD), el valor actual
