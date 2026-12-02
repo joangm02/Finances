@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useState, type ReactNode } from "react";
 import { PriceChart } from "@/components/PriceChart";
 import { TransactionForm } from "@/components/TransactionForm";
 import { AssetAvatar } from "@/components/AssetAvatar";
@@ -12,12 +12,21 @@ import { useFxRate, usePortfolio } from "@/lib/client/hooks";
 import { AvgPriceField, fxHint, toAssetPrice } from "@/components/AvgPriceField";
 import { QuantityField } from "@/components/QuantityField";
 import { DateField, datesError, purchaseDates } from "@/components/DateField";
-import { datesOf, type PurchaseDates } from "@/lib/purchases";
+import { datesOf, type MonthlyPlan, type PurchaseDates } from "@/lib/purchases";
 import { RANGES, rangeStart, today, type RangeKey } from "@/lib/dates";
 import { money, pct, price, qty, shortDate, signClass } from "@/lib/format";
 import { sortTransactions } from "@/lib/portfolio";
-import { addTransaction, deleteAsset, deleteTransaction, setPosition, updateAsset, updateTransaction } from "@/lib/repo";
-import { ASSET_TYPE_LABEL, type AssetType, type Transaction } from "@/lib/types";
+import {
+  addTransaction,
+  deleteAsset,
+  deleteTransaction,
+  savePlan,
+  setPosition,
+  updateAsset,
+  updateTransaction,
+} from "@/lib/repo";
+import { MonthlyPlanForm } from "@/components/MonthlyPlanForm";
+import { ASSET_TYPE_LABEL, marketKey, type AssetType, type Transaction } from "@/lib/types";
 
 /** /cartera/activo?id=… (los ids viven solo en el navegador, así que no hay rutas estáticas por activo). */
 export default function AssetPageWrapper() {
@@ -63,6 +72,7 @@ function AssetPage() {
   }
 
   const { asset } = row;
+  const hasHistory = asset.provider === "coingecko" || !live.missingTickers.includes(asset.providerId);
   const quote = live.quotes[asset.id];
   const historyError = history.errors.find((e) => e.id === asset.id)?.error;
   const gainByTx = new Map(row.sales.map((s) => [s.txId, s.gainBase]));
@@ -98,7 +108,9 @@ function AssetPage() {
             {row.price != null ? (
               <>
                 <p className="text-xl font-extrabold">{price(row.price, asset.currency)}</p>
-                {quote?.changePct != null && <ChangePill x={quote.changePct / 100}>{pct(quote.changePct / 100)} hoy</ChangePill>}
+                {quote?.changePct != null && (
+                  <ChangePill x={quote.changePct / 100}>{pct(quote.changePct / 100)} hoy</ChangePill>
+                )}
                 {quote?.venue && <p className="mt-0.5 text-[11px] text-muted">Precio de {quote.venue}, como Revolut</p>}
               </>
             ) : live.isLoading ? (
@@ -121,7 +133,11 @@ function AssetPage() {
           <Stat
             label="Precio medio"
             value={price(row.avgPrice, asset.currency)}
-            sub={asset.currency !== "EUR" && row.quantity > 0 ? `${price(row.costBase / row.quantity, "EUR")} de coste` : undefined}
+            sub={
+              asset.currency !== "EUR" && row.quantity > 0
+                ? `${price(row.costBase / row.quantity, "EUR")} de coste`
+                : undefined
+            }
           />
         </dl>
 
@@ -133,17 +149,31 @@ function AssetPage() {
             Editar datos
           </button>
         </div>
+        {asset.plan && (
+          <p className="mt-3 text-xs text-muted">
+            <b className="text-text">Plan mensual:</b> {planSummary(asset.plan)}
+          </p>
+        )}
       </section>
 
       <section className="card p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold">Cotización</h2>
-          <Segmented label="Rango" value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r.key, label: r.label }))} />
+          <Segmented
+            label="Rango"
+            value={range}
+            onChange={setRange}
+            options={RANGES.map((r) => ({ value: r.key, label: r.label }))}
+          />
         </div>
         {historyError ? (
           <Notice tone="error">No se ha podido cargar el histórico: {historyError.message}</Notice>
         ) : points.length > 1 ? (
-          <PriceChart points={points} avgPrice={row.quantity > 0 ? row.avgPrice : undefined} currency={asset.currency} />
+          <PriceChart
+            points={points}
+            avgPrice={row.quantity > 0 ? row.avgPrice : undefined}
+            currency={asset.currency}
+          />
         ) : history.isLoading ? (
           <Skeleton className="h-60 w-full" />
         ) : (
@@ -188,22 +218,39 @@ function AssetPage() {
                     )}
                     {t.fee ? ` · comisión ${price(t.fee, asset.currency)}` : ""}
                     {t.note ? ` · ${t.note}` : ""}
+                    {t.fromPlan ? " · plan mensual" : ""}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="font-semibold">{price(t.quantity * t.price, asset.currency)}</span>
-                  <button type="button" className="text-xs font-medium text-accent hover:underline" onClick={() => setEditingTx(t)}>
-                    Editar
-                  </button>
-                  <button
-                    type="button"
-                    className="text-xs font-medium text-loss hover:underline"
-                    onClick={() => {
-                      if (confirm("¿Eliminar este movimiento?")) void deleteTransaction(t.id);
-                    }}
-                  >
-                    Eliminar
-                  </button>
+                  {t.fromPlan ? (
+                    <button
+                      type="button"
+                      className="text-xs font-medium text-accent hover:underline"
+                      onClick={() => setEditingPosition(true)}
+                    >
+                      Editar plan
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="text-xs font-medium text-accent hover:underline"
+                        onClick={() => setEditingTx(t)}
+                      >
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        className="text-xs font-medium text-loss hover:underline"
+                        onClick={() => {
+                          if (confirm("¿Eliminar este movimiento?")) void deleteTransaction(t.id);
+                        }}
+                      >
+                        Eliminar
+                      </button>
+                    </>
+                  )}
                 </div>
               </li>
             ))}
@@ -228,22 +275,53 @@ function AssetPage() {
       </details>
 
       <Modal open={editingPosition} onClose={() => setEditingPosition(false)} title={`Editar ${asset.symbol}`}>
-        <PositionForm
+        <EditPosition
           key={String(editingPosition)}
-          currency={asset.currency}
-          initialQty={row.quantity}
-          initialAvg={row.avgPrice}
-          initialAvgEur={row.quantity > 0 ? row.costBase / row.quantity : 0}
-          initialInEur={txs.length === 1 && txs[0]!.fxRate != null}
-          initialDates={initialDates}
-          livePrice={row.price ?? undefined}
-          replaces={simple ? 0 : txs.length}
-          onCancel={() => setEditingPosition(false)}
-          onSave={async (p) => {
-            await setPosition(asset.id, p);
-            setEditingPosition(false);
-          }}
-        />
+          initialMode={asset.plan ? "plan" : "avg"}
+          plan={
+            hasHistory ? (
+              <MonthlyPlanForm
+                marketKey={marketKey(asset)}
+                currency={asset.currency}
+                livePrice={row.price ?? undefined}
+                initial={asset.plan}
+                otherCount={txs.filter((t) => !t.fromPlan).length}
+                defaultReplaceOthers={!asset.plan}
+                footerLeft={
+                  <button type="button" className="btn-ghost" onClick={() => setEditingPosition(false)}>
+                    Cancelar
+                  </button>
+                }
+                onSave={async (plan, buys, opts) => {
+                  await savePlan(asset, plan, buys, opts);
+                  setEditingPosition(false);
+                }}
+              />
+            ) : (
+              <Notice>
+                Para calcularlo con el precio de cada mes, primero activa los precios de {asset.providerId} (aviso en
+                Resumen o Cartera). Mientras, usa «Precio medio».
+              </Notice>
+            )
+          }
+        >
+          <PositionForm
+            key={String(editingPosition)}
+            currency={asset.currency}
+            initialQty={row.quantity}
+            initialAvg={row.avgPrice}
+            initialAvgEur={row.quantity > 0 ? row.costBase / row.quantity : 0}
+            initialInEur={txs.length === 1 && txs[0]!.fxRate != null}
+            initialDates={initialDates}
+            livePrice={row.price ?? undefined}
+            replaces={simple ? 0 : txs.length}
+            onCancel={() => setEditingPosition(false)}
+            onSave={async (p) => {
+              await setPosition(asset.id, p);
+              setEditingPosition(false);
+            }}
+          />
+        </EditPosition>
       </Modal>
 
       <Modal open={adding} onClose={() => setAdding(false)} title={`Compra o venta · ${asset.symbol}`}>
@@ -287,7 +365,12 @@ function AssetPage() {
 
       <Modal open={editingAsset} onClose={() => setEditingAsset(false)} title="Editar datos">
         <EditAssetForm
-          initial={{ name: asset.name, symbol: asset.symbol, type: asset.type, isin: asset.isin ?? "" }}
+          initial={{
+            name: asset.name,
+            symbol: asset.symbol,
+            type: asset.type,
+            isin: asset.isin ?? "",
+          }}
           onCancel={() => setEditingAsset(false)}
           onSave={async (patch) => {
             await updateAsset(asset.id, patch);
@@ -347,7 +430,11 @@ function PositionForm({
         if (!(quantity > 0 && avg > 0)) return setError("Indica una cantidad y un precio medio mayores que 0");
         const dateErr = datesError(dates);
         if (dateErr) return setError(dateErr);
-        await onSave({ quantity, ...toAssetPrice(avg, eur, fx), dates: datesOf(dates) });
+        await onSave({
+          quantity,
+          ...toAssetPrice(avg, eur, fx),
+          dates: datesOf(dates),
+        });
       }}
     >
       <QuantityField
@@ -359,14 +446,26 @@ function PositionForm({
         livePrice={livePrice != null ? livePrice * (eur ? fx! : 1) : undefined}
         currency={eur ? "EUR" : currency}
         priceField={
-          <AvgPriceField id="p-avg" currency={currency} value={a} onChange={setA} inEur={eur} onInEurChange={setInEur} fx={fx} />
+          <AvgPriceField
+            id="p-avg"
+            currency={currency}
+            value={a}
+            onChange={setA}
+            inEur={eur}
+            onInEurChange={setInEur}
+            fx={fx}
+          />
         }
       />
       {eur && <p className="-mt-2 text-xs text-muted">{fxHint(currency, fx!)}</p>}
-      <DateField id="p-date" label="Fechas de compra" value={dates} quantity={toNum(q) || undefined} onChange={setDates} />
-      {replaces > 0 && (
-        <Notice>Tus {replaces} compras y ventas se sustituirán por esta posición única.</Notice>
-      )}
+      <DateField
+        id="p-date"
+        label="Fechas de compra"
+        value={dates}
+        quantity={toNum(q) || undefined}
+        onChange={setDates}
+      />
+      {replaces > 0 && <Notice>Tus {replaces} compras y ventas se sustituirán por esta posición única.</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
       <div className="flex justify-end gap-2">
         <button type="button" className="btn-ghost" onClick={onCancel}>
@@ -380,11 +479,25 @@ function PositionForm({
   );
 }
 
-function Stat({ label, value, pill, tone, sub }: { label: string; value: string; pill?: number; tone?: number; sub?: string }) {
+function Stat({
+  label,
+  value,
+  pill,
+  tone,
+  sub,
+}: {
+  label: string;
+  value: string;
+  pill?: number;
+  tone?: number;
+  sub?: string;
+}) {
   return (
     <div className="rounded-2xl bg-surface-2 px-3 py-2.5">
       <dt className="text-[11px] font-medium text-muted">{label}</dt>
-      <dd className={`tabular mt-0.5 flex flex-wrap items-center gap-1.5 font-bold ${tone != null ? signClass(tone) : ""}`}>
+      <dd
+        className={`tabular mt-0.5 flex flex-wrap items-center gap-1.5 font-bold ${tone != null ? signClass(tone) : ""}`}
+      >
         {value}
         {pill != null && <ChangePill x={pill} />}
       </dd>
@@ -411,7 +524,12 @@ function EditAssetForm({
         e.preventDefault();
         if (!v.name.trim() || !v.symbol.trim()) return setError("Nombre y ticker son obligatorios");
         if (v.isin && !/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(v.isin)) return setError("ISIN no válido");
-        await onSave({ name: v.name.trim(), symbol: v.symbol.trim(), type: v.type, isin: v.isin || undefined });
+        await onSave({
+          name: v.name.trim(),
+          symbol: v.symbol.trim(),
+          type: v.type,
+          isin: v.isin || undefined,
+        });
       }}
     >
       <div className="grid grid-cols-2 gap-3">
@@ -425,7 +543,12 @@ function EditAssetForm({
           <label className="label" htmlFor="e-symbol">
             Ticker
           </label>
-          <input id="e-symbol" className="input" value={v.symbol} onChange={(e) => setV({ ...v, symbol: e.target.value })} />
+          <input
+            id="e-symbol"
+            className="input"
+            value={v.symbol}
+            onChange={(e) => setV({ ...v, symbol: e.target.value })}
+          />
         </div>
         <div>
           <label className="label" htmlFor="e-type">
@@ -465,4 +588,42 @@ function EditAssetForm({
       </div>
     </form>
   );
+}
+
+/** «Editar posición»: elegir entre plan mensual y precio medio. */
+function EditPosition({
+  initialMode,
+  plan,
+  children,
+}: {
+  initialMode: "plan" | "avg";
+  plan: ReactNode;
+  children: ReactNode;
+}) {
+  const [mode, setMode] = useState(initialMode);
+  return (
+    <div className="space-y-4">
+      <Segmented
+        label="Cómo inviertes"
+        size="md"
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: "plan", label: "Invierto cada mes" },
+          { value: "avg", label: "Precio medio" },
+        ]}
+      />
+      {mode === "plan" ? plan : children}
+    </div>
+  );
+}
+
+/** «100 €/mes desde mar 2024 · 200 €/mes desde ene 2025 · sigue activo» */
+function planSummary(plan: MonthlyPlan): string {
+  const parts = [...plan.periods]
+    .sort((a, b) => a.from.localeCompare(b.from))
+    .map((p) =>
+      p.amount > 0 ? `${money(p.amount)}/mes desde ${shortDate(p.from)}` : `pausa desde ${shortDate(p.from)}`,
+    );
+  return `${parts.join(" · ")} · ${plan.end ? `hasta ${shortDate(plan.end)}` : "sigue activo"}`;
 }

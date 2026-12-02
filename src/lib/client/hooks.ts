@@ -207,3 +207,52 @@ export function useFxRate(currency: string | undefined): number | undefined {
   if (!currency) return undefined;
   return isBase(currency) ? 1 : q.data;
 }
+
+/**
+ * Histórico de un activo (y del tipo de cambio si no cotiza en EUR) para calcular un plan
+ * mensual: precio de cada fecha y EUR por unidad de su divisa ese día.
+ */
+export function usePlanPrices(key: string | undefined, currency: string, from: string | undefined) {
+  const foreign = !isBase(currency);
+  const [h, f] = useQueries({
+    queries: [
+      {
+        queryKey: ["history", key, from],
+        queryFn: () => fetchHistory(key!, from!),
+        enabled: !!key && !!from,
+        staleTime: HISTORY_STALE,
+        gcTime: HISTORY_STALE,
+      },
+      {
+        queryKey: ["history", fxKey(currency), from],
+        queryFn: () => fetchHistory(fxKey(currency), from!),
+        enabled: foreign && !!from,
+        staleTime: HISTORY_STALE,
+        gcTime: HISTORY_STALE,
+      },
+    ],
+  });
+  const points = h.data?.points;
+  const fxPoints = f.data?.points;
+  const fxAt = !foreign ? identityFxAt : fxPoints?.length ? fxLookup(fxPoints) : undefined;
+  return {
+    points,
+    fxAt,
+    isLoading: h.isLoading || (foreign && f.isLoading),
+    error: h.error ?? (foreign ? f.error : null),
+  };
+}
+
+const identityFxAt = () => 1;
+const fxLookups = new WeakMap<PricePoint[], (d: string) => number>();
+/** Cambio por fecha (el más antiguo conocido antes del primer dato), cacheado por serie. */
+function fxLookup(points: PricePoint[]): (d: string) => number {
+  let fn = fxLookups.get(points);
+  if (!fn) {
+    const lookup = makeLookup(points);
+    const first = points[0]!.close;
+    fn = (d: string) => lookup(d) ?? first;
+    fxLookups.set(points, fn);
+  }
+  return fn;
+}

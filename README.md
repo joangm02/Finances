@@ -12,6 +12,12 @@ cartera.
 
 ## Funcionalidades
 
+- **Invierto cada mes** (la forma más rápida si tienes un plan en Revolut): al añadir o editar un activo
+  pones **desde qué fecha y cuántos € al mes**; si cambiaste el importe o lo pausaste, añades otro tramo
+  («+ Cambié el importe»). La app compra cada aportación al **precio real de ese día** (fin de semana o
+  festivo → siguiente día hábil) y calcula acciones, invertido y precio medio exactos. Si sigues
+  invirtiendo, **cada mes se añade sola** la nueva aportación. Las compras y ventas sueltas que añadas a
+  mano se conservan aparte del plan.
 - **Añadir en dos pasos**: escribe el código, el nombre o el **ISIN** (`VUAA`, `Apple`, `Inditex`,
   `IE00BFMXXD54`, `bitcoin`…), elige el resultado y pon solo **cantidad y precio medio**. Ves al momento lo invertido, el valor de hoy y la
   rentabilidad. Si no sabes cuántas acciones tienes, en **Indica tu posición con** elige *Valor actual*

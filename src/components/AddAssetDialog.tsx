@@ -1,22 +1,23 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { fetchQuotes, fetchSearch } from "@/lib/client/api";
 import { activatePricesUrl, yahooLookupUrl } from "@/lib/config";
 import { today } from "@/lib/dates";
 import { money, pct, price as fmtPrice } from "@/lib/format";
 import type { SearchResult } from "@/lib/market/types";
-import { createAsset } from "@/lib/repo";
+import { createAsset, planTransactions } from "@/lib/repo";
+import { MonthlyPlanForm } from "./MonthlyPlanForm";
 import { assetInput, firstError, type TransactionInput } from "@/lib/schemas";
 import { ASSET_TYPE_LABEL, BASE_CURRENCY, type AssetType } from "@/lib/types";
 import { AssetAvatar } from "./AssetAvatar";
 import { IconArrowLeft, IconBolt, IconSearch } from "./icons";
-import { ChangePill, Modal, Notice, Spinner, focusFirst } from "./ui";
+import { ChangePill, Modal, Notice, Segmented, Spinner, focusFirst } from "./ui";
 import { AvgPriceField, fxHint, toAssetPrice } from "./AvgPriceField";
 import { QuantityField } from "./QuantityField";
 import { DateField, datesError, purchaseDates } from "./DateField";
-import { datesOf, splitQuantity, type PurchaseDates } from "@/lib/purchases";
+import { datesOf, lastSynced, splitQuantity, type PurchaseDates } from "@/lib/purchases";
 import { useFxRate } from "@/lib/client/hooks";
 
 type Step = "search" | "manual" | "details" | "activate";
@@ -254,6 +255,8 @@ interface Lot {
 let lotKey = 0;
 const newLot = (over: Partial<Lot> = {}): Lot => ({ key: ++lotKey, quantity: "", price: "", dates: purchaseDates(), ...over });
 
+type DetailsMode = "plan" | "avg";
+
 function DetailsStep({
   asset,
   livePrice,
@@ -266,6 +269,99 @@ function DetailsStep({
   onSaved: () => void;
 }) {
   const currency = asset.currency ?? BASE_CURRENCY;
+  // El plan mensual necesita el histórico de precios (cripto o tickers ya publicados).
+  const hasHistory = asset.provider === "coingecko" || !!asset.inFeed;
+  const [mode, setMode] = useState<DetailsMode>(hasHistory ? "plan" : "avg");
+  const back = (
+    <button type="button" className="btn-ghost" onClick={onBack}>
+      <IconArrowLeft width={16} height={16} /> Buscar
+    </button>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
+        <AssetAvatar symbol={asset.symbol} logo={asset.logo} type={asset.type} size={44} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold">{asset.name}</p>
+          <p className="truncate text-xs text-muted">
+            {asset.providerId}
+            {asset.exchange ? ` · ${asset.exchange}` : ""} · {currency}
+          </p>
+        </div>
+        {livePrice != null && (
+          <div className="tabular text-right">
+            <p className="text-[11px] text-muted">Ahora</p>
+            <p className="text-sm font-bold">{fmtPrice(livePrice, currency)}</p>
+          </div>
+        )}
+      </div>
+
+      <Segmented
+        label="Cómo inviertes"
+        size="md"
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: "plan", label: "Invierto cada mes" },
+          { value: "avg", label: "Precio medio" },
+        ]}
+      />
+      {mode === "plan" ? (
+        hasHistory ? (
+          <MonthlyPlanForm
+            marketKey={`${asset.provider}:${asset.providerId}`}
+            currency={currency}
+            livePrice={livePrice}
+            footerLeft={back}
+            onSave={async (plan, buys) => {
+              const meta = assetInput.safeParse({
+                provider: asset.provider,
+                providerId: asset.providerId,
+                symbol: asset.symbol,
+                name: asset.name,
+                type: asset.type,
+                currency,
+              });
+              if (!meta.success) throw new Error(firstError(meta.error));
+              await createAsset(
+                { ...meta.data, logo: asset.logo, plan: { ...plan, syncedUntil: lastSynced(buys) } },
+                planTransactions(buys, currency),
+              );
+              onSaved();
+            }}
+          />
+        ) : (
+          <div className="space-y-3">
+            <Notice>
+              Para calcularlo con el precio de cada mes, primero hay que activar los precios de {asset.providerId}. Guárdalo
+              ahora con tu <b>precio medio</b> y, cuando tenga precios, cámbialo a «Invierto cada mes» desde la ficha.
+            </Notice>
+            <button type="button" className="btn-primary w-full" onClick={() => setMode("avg")}>
+              Usar precio medio
+            </button>
+          </div>
+        )
+      ) : (
+        <AvgDetails asset={asset} currency={currency} livePrice={livePrice} back={back} onSaved={onSaved} />
+      )}
+    </div>
+  );
+}
+
+function AvgDetails({
+  asset,
+  currency,
+  livePrice,
+  back,
+  onSaved,
+}: {
+  asset: SearchResult;
+  currency: string;
+  livePrice?: number;
+  back: ReactNode;
+  onSaved: () => void;
+}) {
   const [lots, setLots] = useState<Lot[]>(() => [newLot()]);
   const [inEur, setInEur] = useState(false);
   const fx = useFxRate(currency);
@@ -329,23 +425,6 @@ function DetailsStep({
         void save();
       }}
     >
-      <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
-        <AssetAvatar symbol={asset.symbol} logo={asset.logo} type={asset.type} size={44} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{asset.name}</p>
-          <p className="truncate text-xs text-muted">
-            {asset.providerId}
-            {asset.exchange ? ` · ${asset.exchange}` : ""} · {currency}
-          </p>
-        </div>
-        {livePrice != null && (
-          <div className="tabular text-right">
-            <p className="text-[11px] text-muted">Ahora</p>
-            <p className="text-sm font-bold">{fmtPrice(livePrice, currency)}</p>
-          </div>
-        )}
-      </div>
-
       {lots.map((l, i) => (
         <fieldset key={l.key} className={multi ? "space-y-3 rounded-2xl border border-border p-3" : "space-y-3"}>
           {multi && (
@@ -415,9 +494,7 @@ function DetailsStep({
 
       {error && <Notice tone="error">{error}</Notice>}
       <div className="flex justify-between gap-2">
-        <button type="button" className="btn-ghost" onClick={onBack}>
-          <IconArrowLeft width={16} height={16} /> Buscar
-        </button>
+        {back}
         <button type="submit" className="btn-primary flex-1 sm:flex-none" disabled={busy}>
           Guardar
         </button>

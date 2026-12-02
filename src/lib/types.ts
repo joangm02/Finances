@@ -1,6 +1,8 @@
 /** Divisa en la que se muestra el patrimonio total. */
 export const BASE_CURRENCY = "EUR";
 
+import type { MonthlyPlan } from "./purchases";
+
 export type AssetType = "stock" | "etf" | "crypto";
 export type Provider = "yahoo" | "coingecko";
 
@@ -25,6 +27,8 @@ export interface Asset {
   isin?: string;
   /** Logo (las cripto lo traen de CoinGecko). */
   logo?: string;
+  /** Plan de inversión mensual: sus compras se calculan con el precio de cada fecha. */
+  plan?: MonthlyPlan;
   createdAt: string;
 }
 
@@ -56,6 +60,8 @@ export interface Transaction {
    * (p. ej. una acción en USD comprada con euros). Si existe, sustituye al cambio del día.
    */
   fxRate?: number;
+  /** Compra generada por el plan mensual del activo (se recalcula al cambiar el plan). */
+  fromPlan?: boolean;
   createdAt: string;
 }
 
